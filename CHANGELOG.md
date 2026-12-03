@@ -10,6 +10,8 @@ carry a breaking change, and a patch carries only fixes.
 
 ### Security
 
+- Retired the temporary release-age waiver for `0.2.2-rc.5` and its
+  dependencies after every exempt version cleared the seven-day window.
 - Raised the development lockfile floor for `cross-spawn` to `^7.1.2`
   (`>=7.0.0 <7.1.2`) for `GHSA-ghv9-86vm-4v8m` (`CVE-2026-137199`), with a
   temporary release-age exemption for `cross-spawn@7.1.2` until
