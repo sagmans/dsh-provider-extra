@@ -7,6 +7,11 @@ autoInstallPeers: true
 # for its first week.
 minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
+  # Security-patch waiver, dsh-provider-extra only: cross-spawn@7.1.2
+  # (published 2026-11-29 03:57 UTC) fixes GHSA-ghv9-86vm-4v8m
+  # (CVE-2026-137199) and follow-up 7.1.x fixes. Remove on or after
+  # 2026-12-06 03:58 UTC, once it clears the 7-day release-age window.
+  - 'cross-spawn@7.1.2'
   # Approved waiver, dsh-provider-extra only: exact versions of harness 0.2.2-rc.5, the
   # registry's latest. Remove on or after
   # 2026-11-25 13:21 UTC, when the youngest entry
@@ -364,6 +369,8 @@ allowBuilds:
 #   GHSA-mrhx-c7xc-m3w5  zod (the harness pins 4.4.3 exactly)
 #   GHSA-xjj6-f33q-929c, GHSA-4qv8-2p9j-2685, GHSA-f72v-6w45-q472  undici
 #                        (the harness pins 8.11.2 exactly)
+#   GHSA-ghv9-86vm-4v8m  cross-spawn (CVE-2026-137199; 7.1.2 also carries
+#                        the 7.1.1 hardening and Windows batch-path fix)
 overrides:
   '@modelcontextprotocol/client@<2.3.0': ^2.3.1
   '@modelcontextprotocol/sdk@<1.32.0': ^1.32.1
@@ -374,3 +381,4 @@ overrides:
   'fast-uri@>=3.0.0 <3.1.9': ^3.1.9
   'zod@>=4.0.0 <4.6.6': ^4.6.7
   'undici@>=8.0.0 <8.12.2': ^8.12.2
+  'cross-spawn@>=7.0.0 <7.1.2': ^7.1.2

@@ -8,6 +8,13 @@ carry a breaking change, and a patch carries only fixes.
 
 ## [Unreleased]
 
+### Security
+
+- Raised the development lockfile floor for `cross-spawn` to `^7.1.2`
+  (`>=7.0.0 <7.1.2`) for `GHSA-ghv9-86vm-4v8m` (`CVE-2026-137199`), with a
+  temporary release-age exemption for `cross-spawn@7.1.2` until
+  `2026-12-06 03:58 UTC`.
+
 ## [0.9.2] - 2026-11-21
 
 ### Fixed
