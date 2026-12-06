@@ -10,6 +10,10 @@ carry a breaking change, and a patch carries only fixes.
 
 ### Security
 
+- Retired the temporary release-age waiver for `cross-spawn@7.1.2` after it
+  cleared the seven-day window while keeping the `^7.1.2` development lockfile
+  security floor (`GHSA-ghv9-86vm-4v8m`, `GHSA-m6qr-m48x-3xhh`,
+  `GHSA-w3gc-668g-rf8f`). The published package is unchanged.
 - Retired the temporary release-age waiver for `0.2.2-rc.5` and its
   dependencies after every exempt version cleared the seven-day window.
 - Raised the development lockfile floor for `cross-spawn` to `^7.1.2`
