@@ -31,7 +31,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-commands'
-import { assertUsableApiKey, LlmError, resolveImageAttachmentAccess } from '@deepseek-ai/dsh-llm'
+import { LlmError, resolveImageAttachmentAccess } from '@deepseek-ai/dsh-llm'
 import type { ResolvedPiAiProviderProfile } from '@deepseek-ai/dsh-llm-pi-ai'
 import { PiAiAdapter } from '@deepseek-ai/dsh-llm-pi-ai'
 import type {} from '@deepseek-ai/dsh-settings'
@@ -51,6 +51,7 @@ import {
   DEFAULT_CODEX_ROUTE_ID,
 } from './codex.ts'
 import type { ExtraModelSpec } from './extra-models.ts'
+import { assertUsableApiKey } from './harness-compat.ts'
 import { DEFAULT_LOGIN_COMMAND_NAME } from './login-command.ts'
 import { mountLoginCommand } from './login-host.ts'
 import type { OpenCodeGoRouteConfig } from './opencode-go.ts'
@@ -360,7 +361,7 @@ export function apply(ctx: Context, config: Config): void {
           ? (await credentials.resolve(route.apiKeyEnv))?.value
           : process.env[route.apiKeyEnv]
       if (hit !== undefined && hit.length > 0) {
-        return assertUsableApiKey(hit, name, route.apiKeyEnv)
+        return assertUsableApiKey(hit, route.apiKeyEnv)
       }
       throw new LlmError(
         'dsh-provider-extra: no credential for route "' +

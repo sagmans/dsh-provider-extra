@@ -236,6 +236,7 @@ const LINE_VENDOR_PINS = {
   '0.2.1-rc.3': { '@earendil-works/pi-ai': '1.4.0' },
   '0.2.2-rc.1': { '@earendil-works/pi-ai': '1.4.0' },
   '0.2.2-rc.5': { '@earendil-works/pi-ai': '1.4.0' },
+  '0.3.0-rc.2': { '@earendil-works/pi-ai': '1.9.0' },
 }
 
 /**

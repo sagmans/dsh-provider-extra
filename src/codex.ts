@@ -19,7 +19,6 @@ import {
   isCredentialKeySegment,
 } from '@deepseek-ai/dsh-credentials'
 import { LlmError, resolveRetryPolicy } from '@deepseek-ai/dsh-llm'
-import type { ResolvedPiAiProviderProfile } from '@deepseek-ai/dsh-llm-pi-ai'
 import type {
   Api,
   AuthContext,
@@ -34,6 +33,7 @@ import { defaultProviderAuthContext } from '@earendil-works/pi-ai'
 import { builtinProviders } from '@earendil-works/pi-ai/providers/all'
 import type { ExtraModelSpec } from './extra-models.ts'
 import { resolveExtraModels, selectWhitelistedModels } from './extra-models.ts'
+import { type CompatPiAiProviderProfile, DEFAULT_PROFILE_LIMITS } from './harness-compat.ts'
 
 /** pi-ai catalog id of the ChatGPT-subscription provider this route serves. */
 export const CODEX_CATALOG_ID = 'openai-codex'
@@ -284,29 +284,13 @@ function routeProvider(
   }
 }
 
-// The resolved profile defaults below mirror dsh-llm-pi-ai's config
-// resolution, which does not export them; drift is caught by that package's
-// own tests, as with the OpenCode Go route.
-/** Default maximum idle interval while an adapter stream read is outstanding. */
-const STREAM_IDLE_TIMEOUT_MS = 300_000
-/** Default request-level bound on base64-encoded image payload per request. */
-const MAX_REQUEST_IMAGE_BYTES = 20 * 1024 * 1024
-/** Default total-pixel budget preserving one 2048px normalized attachment. */
-const REQUEST_IMAGE_PIXEL_BUDGET = 2048 * 2048
-/** Default raw encoded-byte target before inline base64 expansion. */
-const REQUEST_IMAGE_MAX_BYTES = 1024 * 1024
-/** Default request-level bound on retained image occurrences. */
-const MAX_REQUEST_IMAGES = 50
-/** Default oldest-image offload step when the occurrence bound overflows. */
-const IMAGE_OFFLOAD_COUNT_QUANTUM = 10
-
 /**
  * The resolved profile for the route. It names no credential reference: the
  * subscription authenticates from the stored OAuth grant, never from an
  * environment key, so there is nothing to fail loud about at request time —
  * pi-ai's own honest refusal names the missing sign-in instead.
  */
-export function buildCodexProfile(config: CodexRouteConfig): ResolvedPiAiProviderProfile {
+export function buildCodexProfile(config: CodexRouteConfig): CompatPiAiProviderProfile {
   const catalog = catalogCodex()
   // Codex ships no fallback template: a sibling from another vendor's gateway
   // would be dispatched as if the subscription served it, so a declaration
@@ -323,12 +307,7 @@ export function buildCodexProfile(config: CodexRouteConfig): ResolvedPiAiProvide
   return {
     provider: config.provider,
     displayName: config.displayName,
-    streamIdleTimeoutMs: STREAM_IDLE_TIMEOUT_MS,
-    maxRequestImageBytes: MAX_REQUEST_IMAGE_BYTES,
-    maxRequestImages: MAX_REQUEST_IMAGES,
-    imageOffloadCountQuantum: IMAGE_OFFLOAD_COUNT_QUANTUM,
-    requestImagePixelBudget: REQUEST_IMAGE_PIXEL_BUDGET,
-    requestImageMaxBytes: REQUEST_IMAGE_MAX_BYTES,
+    ...DEFAULT_PROFILE_LIMITS,
     retryPolicy: resolveRetryPolicy(undefined, 'dsh-provider-extra: openai-codex'),
     modelErrors: extras.modelErrors,
     configuredMaxTokens: new Map(),

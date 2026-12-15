@@ -22,7 +22,7 @@ import type {
   CatalogProvider,
 } from '../src/catalog.ts'
 import { compileCatalog } from '../src/catalog.ts'
-import { buildCatalogProfile } from '../src/catalog-routes.ts'
+import { buildCatalogProfile, THINKING_LEVELS } from '../src/catalog-routes.ts'
 import { must } from './must.ts'
 
 /** Membership is the profile's, so coverage ranges over every installed backend. */
@@ -521,7 +521,11 @@ describe('managed catalog metadata', () => {
         compileCatalog({ ...input, default: { ...input.default, reasoningEffort } }),
       )
     }
-    assert.throws(() => snapshot.resolveSelection({ ...input.default, reasoningEffort: 'high' }))
+    const unsupported = THINKING_LEVELS.find((level) => !supported.includes(level))
+    assert.ok(unsupported !== undefined, 'expected at least one unsupported thinking level')
+    assert.throws(() =>
+      snapshot.resolveSelection({ ...input.default, reasoningEffort: unsupported }),
+    )
   })
 })
 

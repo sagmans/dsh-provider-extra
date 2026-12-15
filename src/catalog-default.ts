@@ -2,7 +2,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { CatalogSelection, CatalogSnapshot } from './catalog.ts'
 import { compileCatalog } from './catalog.ts'
-import { pluginLlmError } from './plugin-error.ts'
+import { pluginLlmError } from './harness-compat.ts'
 
 const EDITOR_SERVICE = 'configEditor'
 const PERSISTENCE_UNAVAILABLE = 'CONFIG_PERSISTENCE_UNAVAILABLE'

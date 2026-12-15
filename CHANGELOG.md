@@ -8,8 +8,36 @@ carry a breaking change, and a patch carries only fixes.
 
 ## [Unreleased]
 
+### Compatibility
+
+- Verified against DeepSeek Harness `0.3.0-rc.2`, the release the registry
+  serves as `latest`, while keeping `0.2.1-rc.2`, `0.2.1-rc.3`, `0.2.2-rc.1`,
+  and `0.2.2-rc.5` verified. Added the `>=0.3.0-rc.1 <0.3.1-0` range
+  alternative to `dsh.compatibility.dsh` and the harness peers, widened the
+  `cordis`, `schemastery`, and `@earendil-works/pi-ai` peers to
+  `>=4.0.5 <4.3.0-0`, `>=3.18.5 <3.21.0-0`, and `>=1.1.0 <1.10.0-0`, and moved
+  harness `devDependencies` to `0.3.0-rc.2` with `cordis` `4.2.0`,
+  `schemastery` `3.20.0`, and `pi-ai` `1.9.0`.
+- Preserved cross-line runtime compatibility across `0.2.x` and `0.3.x` hosts
+  by validating API keys locally after `dsh-llm@0.3.0` removed
+  `assertUsableApiKey`, supplying `requestImageBudgetCount` (`0.3.x`) alongside
+  `requestImageMaxBytes` (`0.2.x`) while leaving optional `maxImageBytes` unset
+  so model catalog image caps stay effective, and forwarding the `0.3.0` headless
+  permission options (`--permission-mode`, `--approval-policy`, `--add-dir`)
+  through `headless-startup`.
+
 ### Security
 
+- Development installs lift `@modelcontextprotocol/server` (`<2.3.0` to `^2.3.1`)
+  and `tar` (`>=7.0.0 <8.0.2` to `^8.0.2`) through scoped `pnpm-workspace.yaml`
+  overrides to resolve transitive advisories in the `0.3.0-rc.2` development
+  graph, and temporarily exempt the exact versions of DeepSeek Harness
+  `0.3.0-rc.2` and its locked dependencies (389 packages) from the seven-day
+  release-age window, with the owner's approval. Remove the
+  `@earendil-works/pi-{ai,schema,telemetry}@1.9.0` entries on or after
+  `2026-12-16 21:06 UTC` and the remaining waiver on or after
+  `2026-12-21 08:57 UTC`, when the youngest entry
+  (`@deepseek-ai/dsh-web-app@0.3.0-rc.2`) clears the window.
 - Retired the temporary release-age waiver for `cross-spawn@7.1.2` after it
   cleared the seven-day window while keeping the `^7.1.2` development lockfile
   security floor (`GHSA-ghv9-86vm-4v8m`, `GHSA-m6qr-m48x-3xhh`,

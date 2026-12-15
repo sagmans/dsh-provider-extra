@@ -45,7 +45,11 @@ function resolveConfig(document: Record<string, unknown>): ConfigShape {
 const CATALOG_MODEL_ID = 'deepseek-v4.1-flash'
 
 /** The display name the installed catalog ships for that id. */
-const CATALOG_MODEL_NAME = 'DeepSeek V4.1 Flash'
+const CATALOG_MODEL_NAME = must(
+  must(builtinProviders().find((provider) => provider.id === OPENCODE_GO_PROVIDER_ID))
+    .getModels()
+    .find((model) => model.id === CATALOG_MODEL_ID),
+).name
 
 /** A declared extra cloning the catalog sibling above. */
 const DECLARED_EXTRA = { id: 'my-flash', template: CATALOG_MODEL_ID }

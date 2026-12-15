@@ -17,7 +17,6 @@
  */
 
 import { resolveRetryPolicy } from '@deepseek-ai/dsh-llm'
-import type { ResolvedPiAiProviderProfile } from '@deepseek-ai/dsh-llm-pi-ai'
 import type {
   Api,
   AuthContext,
@@ -32,6 +31,7 @@ import { defaultProviderAuthContext } from '@earendil-works/pi-ai'
 import { builtinProviders } from '@earendil-works/pi-ai/providers/all'
 import type { ExtraModelSpec } from './extra-models.ts'
 import { resolveExtraModels, selectWhitelistedModels } from './extra-models.ts'
+import { type CompatPiAiProviderProfile, DEFAULT_PROFILE_LIMITS } from './harness-compat.ts'
 
 /** pi-ai catalog id of the OpenCode Go provider this route mirrors. */
 export const OPENCODE_GO_PROVIDER_ID = 'opencode-go'
@@ -63,21 +63,6 @@ const DEFAULT_EXTRA_MODELS: readonly ExtraModelSpec[] = [
     template: DEFAULT_EXTRA_MODEL_TEMPLATE,
   },
 ]
-
-// The resolved profile defaults below mirror dsh-llm-pi-ai's config resolution,
-// which does not export them; drift is caught by that package's own tests.
-/** Default maximum idle interval while an adapter stream read is outstanding. */
-const STREAM_IDLE_TIMEOUT_MS = 300_000
-/** Default request-level bound on base64-encoded image payload per request. */
-const MAX_REQUEST_IMAGE_BYTES = 20 * 1024 * 1024
-/** Default total-pixel budget preserving one 2048px normalized attachment. */
-const REQUEST_IMAGE_PIXEL_BUDGET = 2048 * 2048
-/** Default raw encoded-byte target before inline base64 expansion. */
-const REQUEST_IMAGE_MAX_BYTES = 1024 * 1024
-/** Default request-level bound on retained image occurrences. */
-const MAX_REQUEST_IMAGES = 50
-/** Default oldest-image offload step when the occurrence bound overflows. */
-const IMAGE_OFFLOAD_COUNT_QUANTUM = 10
 
 /** Configuration for the single OpenCode Go route this plugin owns. */
 export interface OpenCodeGoRouteConfig {
@@ -189,7 +174,7 @@ function routeProvider(
  * @param config - the route configuration.
  * @returns the resolved profile the adapter freezes into its snapshot.
  */
-export function buildOpenCodeGoProfile(config: OpenCodeGoRouteConfig): ResolvedPiAiProviderProfile {
+export function buildOpenCodeGoProfile(config: OpenCodeGoRouteConfig): CompatPiAiProviderProfile {
   const catalog = catalogOpenCodeGo()
   const extras = resolveExtraModels(
     catalog.getModels(),
@@ -208,12 +193,7 @@ export function buildOpenCodeGoProfile(config: OpenCodeGoRouteConfig): ResolvedP
     provider: config.provider,
     displayName: config.displayName,
     ...(config.headers === undefined ? {} : { headers: { ...config.headers } }),
-    streamIdleTimeoutMs: STREAM_IDLE_TIMEOUT_MS,
-    maxRequestImageBytes: MAX_REQUEST_IMAGE_BYTES,
-    maxRequestImages: MAX_REQUEST_IMAGES,
-    imageOffloadCountQuantum: IMAGE_OFFLOAD_COUNT_QUANTUM,
-    requestImagePixelBudget: REQUEST_IMAGE_PIXEL_BUDGET,
-    requestImageMaxBytes: REQUEST_IMAGE_MAX_BYTES,
+    ...DEFAULT_PROFILE_LIMITS,
     retryPolicy: resolveRetryPolicy(undefined, 'dsh-provider-extra: opencode-go'),
     modelErrors: extras.modelErrors,
     configuredMaxTokens: new Map(),

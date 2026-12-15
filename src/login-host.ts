@@ -6,7 +6,7 @@ import type {
   CredentialRecordInfo,
 } from '@deepseek-ai/dsh-credentials'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
-import { assertUsableApiKey, LlmError } from '@deepseek-ai/dsh-llm'
+import { LlmError } from '@deepseek-ai/dsh-llm'
 import type { ResolvedPiAiProviderProfile } from '@deepseek-ai/dsh-llm-pi-ai'
 import type { AuthInteraction, Provider } from '@earendil-works/pi-ai'
 import { createModels } from '@earendil-works/pi-ai'
@@ -14,14 +14,13 @@ import { builtinProviders } from '@earendil-works/pi-ai/providers/all'
 import type { CatalogSnapshot } from './catalog.ts'
 import type { CodexCredentialService } from './codex.ts'
 import { codexAuth, recordKeyFor } from './codex.ts'
+import { assertUsableApiKey, pluginLlmError } from './harness-compat.ts'
 import { createLoginCommand } from './login-command.ts'
 import type { LoginAuthType, LoginChoice, LoginCommandHost } from './login-contract.ts'
 import { StoredCredentialError } from './login-contract.ts'
 import { declaredCredentialRef, declareProviderRoute, legacySettings } from './login-route.ts'
 import { PendingCredentialStore, proveApiKey } from './login-verify.ts'
-import { pluginLlmError } from './plugin-error.ts'
 
-const PLUGIN_NAME = 'dsh-provider-extra'
 const GO_SOURCE = 'opencode-go'
 const CODEX_SOURCE = 'openai-codex'
 const ROUTE_NOT_LOADED = 'The configured sign-in route has no loaded provider'
@@ -220,7 +219,7 @@ async function authenticate(
       )
     }
     const ref = credentialRef(target.auth.apiKeyRef)
-    const key = assertUsableApiKey(credential.key, PLUGIN_NAME, ref)
+    const key = assertUsableApiKey(credential.key, ref)
     // A store can lose set() after the earlier check; the proven key must not look saved.
     if (typeof credentials.set !== 'function')
       throw new LlmError(MISSING_STORE, 'NO_CREDENTIAL_STORE')

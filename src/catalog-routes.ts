@@ -1,12 +1,12 @@
 /** A route borrows an installed backend's protocol or declares its own; either way it owns its model facts. */
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import { resolveRetryPolicy } from '@deepseek-ai/dsh-llm'
-import type { ResolvedPiAiProviderProfile } from '@deepseek-ai/dsh-llm-pi-ai'
 import type { Api, ApiKeyAuth, Model, Provider, StreamOptions } from '@earendil-works/pi-ai'
 import { createProvider } from '@earendil-works/pi-ai'
 import { builtinProviders } from '@earendil-works/pi-ai/providers/all'
 import type { CatalogProvider } from './catalog.ts'
 import { PROTOCOL_STREAMS } from './catalog-protocols.ts'
+import { type CompatPiAiProviderProfile, DEFAULT_PROFILE_LIMITS } from './harness-compat.ts'
 
 const ERROR_PREFIX = 'dsh-provider-extra: catalog '
 const ROUTE_FIELDS = [
@@ -36,17 +36,11 @@ const METADATA_FIELDS = [
 ]
 const REQUIRED_METADATA = ['api', 'reasoning', 'input', 'cost', 'contextWindow', 'maxTokens']
 const COST_FIELDS = ['input', 'output', 'cacheRead', 'cacheWrite']
-const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+export const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 const TRANSPORTS = ['sse', 'websocket', 'websocket-cached', 'auto']
 const GO_SOURCE = 'opencode-go'
 const CODEX_SOURCE = 'openai-codex'
 const SESSION_HEADER = 'x-opencode-session'
-const STREAM_IDLE_TIMEOUT_MS = 300_000
-const MAX_REQUEST_IMAGE_BYTES = 20 * 1024 * 1024
-const MAX_REQUEST_IMAGES = 50
-const IMAGE_OFFLOAD_COUNT_QUANTUM = 10
-const REQUEST_IMAGE_PIXEL_BUDGET = 2048 * 2048
-const REQUEST_IMAGE_MAX_BYTES = 1024 * 1024
 const HTTP_PROTOCOLS = ['http:', 'https:']
 const COMPLETIONS_API = 'openai-completions'
 const RESPONSES_APIS = ['openai-responses', 'azure-openai-responses', 'openai-codex-responses']
@@ -363,7 +357,7 @@ function harnessApiKeyAuth(name: string): ApiKeyAuth {
 }
 
 /** A standalone builder validates its complete declaration before constructing any adapter profile. */
-export function buildCatalogProfile(input: CatalogProvider): ResolvedPiAiProviderProfile {
+export function buildCatalogProfile(input: CatalogProvider): CompatPiAiProviderProfile {
   const path = 'provider'
   const raw = catalogRecord(input, ROUTE_FIELDS, path)
   catalogString(raw.id, `${path}.id`)
@@ -551,12 +545,7 @@ export function buildCatalogProfile(input: CatalogProvider): ResolvedPiAiProvide
     ...(config.baseURL === undefined ? {} : { baseURL: config.baseURL }),
     ...(config.headers === undefined ? {} : { headers: config.headers }),
     ...(config.transport === undefined ? {} : { transport: config.transport }),
-    streamIdleTimeoutMs: STREAM_IDLE_TIMEOUT_MS,
-    maxRequestImageBytes: MAX_REQUEST_IMAGE_BYTES,
-    maxRequestImages: MAX_REQUEST_IMAGES,
-    imageOffloadCountQuantum: IMAGE_OFFLOAD_COUNT_QUANTUM,
-    requestImagePixelBudget: REQUEST_IMAGE_PIXEL_BUDGET,
-    requestImageMaxBytes: REQUEST_IMAGE_MAX_BYTES,
+    ...DEFAULT_PROFILE_LIMITS,
     retryPolicy: resolveRetryPolicy(undefined, ERROR_PREFIX + config.id),
     modelErrors: catalogMap<string, string>([]),
     configuredMaxTokens: catalogMap(configuredMaxTokens),

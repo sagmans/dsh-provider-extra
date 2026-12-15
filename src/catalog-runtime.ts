@@ -1,18 +1,17 @@
 /** Managed composition uses one immutable adapter snapshot and no settings overlay. */
 import type { Context } from '@deepseek-ai/cordis'
-import { assertUsableApiKey, LlmError, resolveImageAttachmentAccess } from '@deepseek-ai/dsh-llm'
+import { LlmError, resolveImageAttachmentAccess } from '@deepseek-ai/dsh-llm'
 import { PiAiAdapter } from '@deepseek-ai/dsh-llm-pi-ai'
 import type { CatalogSnapshot } from './catalog.ts'
 import { catalogDefault } from './catalog-default.ts'
 import type { CodexCredentialService } from './codex.ts'
 import { codexAuth } from './codex.ts'
+import { assertUsableApiKey, pluginLlmError } from './harness-compat.ts'
 import type { LoginConfig } from './login-host.ts'
 import { mountLoginCommand } from './login-host.ts'
-import { pluginLlmError } from './plugin-error.ts'
 import type { TierSelectionConfig } from './service-tiers.ts'
 import { mountServiceTiers, withServiceTiers } from './service-tiers.ts'
 
-const PLUGIN_NAME = 'dsh-provider-extra'
 const OWNER_COLLISION = 'CATALOG_OWNER_COLLISION'
 /** Reported when the harness update waterfall arrives without its continuation. */
 const MISSING_UPDATE_CONTINUATION = 'MISSING_UPDATE_CONTINUATION'
@@ -121,7 +120,7 @@ function catalogApiKey(
     const key =
       credentials === undefined ? process.env[ref] : (await credentials.resolve(ref))?.value
     requireOwnership()
-    if (key !== undefined && key.length > 0) return assertUsableApiKey(key, PLUGIN_NAME, ref)
+    if (key !== undefined && key.length > 0) return assertUsableApiKey(key, ref)
     throw new LlmError(
       `dsh-provider-extra: no credential for route "${route}"; its Config references ${ref}`,
       'MISSING_CREDENTIAL',
