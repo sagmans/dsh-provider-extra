@@ -19,9 +19,9 @@ not.
    test:release`, `npm audit signatures`, `pnpm audit --audit-level high`, and
    `node tools/pack-smoke.mjs`.
 4. Dogfooding: install the packed candidate into a plugin profile whose
-   harness is a verified release (`>=0.2.1-rc.1 <0.2.2-0 ||
-   >=0.2.2-rc.1 <0.2.3-0`) and drive a real session through **both**
-   routes — OpenCode Go with a stored key, OpenAI Codex after
+   harness is a verified release listed in `dsh.compatibility.dshReleases`
+   (within `dsh.compatibility.dsh` in `package.json`) and drive a real session
+   through **both** routes — OpenCode Go with a stored key, OpenAI Codex after
    `dsh-provider-extra-login`. Unit tests do not prove a real account
    authenticates or a remote gateway accepts the session header.
 5. README accuracy pass: every documented command, profile path, and credential

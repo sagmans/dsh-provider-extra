@@ -8,6 +8,8 @@ carry a breaking change, and a patch carries only fixes.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-16
+
 ### Compatibility
 
 - Verified against DeepSeek Harness `0.3.0-rc.2`, the release the registry
@@ -28,6 +30,8 @@ carry a breaking change, and a patch carries only fixes.
 
 ### Security
 
+- The tag release workflow moves to Node `24.22.3` and `uv` `0.13.8`, matching
+  `mise.toml`.
 - Development installs lift `@modelcontextprotocol/server` (`<2.3.0` to `^2.3.1`)
   and `tar` (`>=7.0.0 <8.0.2` to `^8.0.2`) through scoped `pnpm-workspace.yaml`
   overrides to resolve transitive advisories in the `0.3.0-rc.2` development
@@ -38,16 +42,12 @@ carry a breaking change, and a patch carries only fixes.
   `2026-12-16 21:06 UTC` and the remaining waiver on or after
   `2026-12-21 08:57 UTC`, when the youngest entry
   (`@deepseek-ai/dsh-web-app@0.3.0-rc.2`) clears the window.
-- Retired the temporary release-age waiver for `cross-spawn@7.1.2` after it
-  cleared the seven-day window while keeping the `^7.1.2` development lockfile
-  security floor (`GHSA-ghv9-86vm-4v8m`, `GHSA-m6qr-m48x-3xhh`,
-  `GHSA-w3gc-668g-rf8f`). The published package is unchanged.
+- Raised and retained the development lockfile floor for `cross-spawn` at
+  `^7.1.2` (`>=7.0.0 <7.1.2`) for `GHSA-ghv9-86vm-4v8m` (`CVE-2026-137199`),
+  `GHSA-m6qr-m48x-3xhh`, and `GHSA-w3gc-668g-rf8f`; its temporary release-age
+  waiver cleared the seven-day window on `2026-12-06` and was retired.
 - Retired the temporary release-age waiver for `0.2.2-rc.5` and its
   dependencies after every exempt version cleared the seven-day window.
-- Raised the development lockfile floor for `cross-spawn` to `^7.1.2`
-  (`>=7.0.0 <7.1.2`) for `GHSA-ghv9-86vm-4v8m` (`CVE-2026-137199`), with a
-  temporary release-age exemption for `cross-spawn@7.1.2` until
-  `2026-12-06 03:58 UTC`.
 
 ## [0.9.2] - 2026-11-21
 
@@ -394,7 +394,8 @@ Not published: the release workflow could not start. Its changes ship in
   a hand-written literal replays as model-visible content on whichever line it
   does not match.
 
-[Unreleased]: https://github.com/sagmans/dsh-provider-extra/compare/v0.9.2...HEAD
+[Unreleased]: https://github.com/sagmans/dsh-provider-extra/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/sagmans/dsh-provider-extra/compare/v0.9.2...v0.10.0
 [0.9.2]: https://github.com/sagmans/dsh-provider-extra/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/sagmans/dsh-provider-extra/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/sagmans/dsh-provider-extra/compare/v0.8.1...v0.9.0
