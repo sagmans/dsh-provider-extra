@@ -43,7 +43,7 @@ accuracy.
 
 ## Requirements
 
-- Node.js 24 LTS (verified with 24.22.1).
+- Node.js 24 LTS (verified with 24.24.0).
 - pnpm 11.21.0 for this repository.
 - A DeepSeek Harness install on the supported line: `>=0.2.1-rc.1
   <0.2.2-0 || >=0.2.2-rc.1 <0.2.3-0 || >=0.3.0-rc.1 <0.3.1-0`, verified against

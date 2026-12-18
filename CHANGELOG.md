@@ -8,6 +8,12 @@ carry a breaking change, and a patch carries only fixes.
 
 ## [Unreleased]
 
+### Security
+
+- The tag release workflow and `mise.toml` move to Node `24.24.0` for the
+  December 2026 LTS security release; the runtime note in `README.md` updates to
+  match.
+
 ## [0.10.0] - 2026-12-16
 
 ### Compatibility
