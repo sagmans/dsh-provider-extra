@@ -9,7 +9,6 @@ minimumReleaseAge: 10080
 # Temporary, owner-approved release-age waiver for 0.3.0-rc.2 and its exact
 # locked dependencies. Remove on or after 2026-12-21 08:57 UTC, when the youngest
 # entry (@deepseek-ai/dsh-web-app@0.3.0-rc.2, published 2026-12-14T08:56:14.117Z) clears the seven-day window.
-# The @earendil-works/pi-*@1.9.0 entries clear earlier, on or after 2026-12-16 21:06 UTC.
 minimumReleaseAgeExclude:
   - '@deepseek-ai/cordis-plugin-group@1.2.0'
   - '@deepseek-ai/cordis-plugin-include@1.2.0'
@@ -397,9 +396,6 @@ minimumReleaseAgeExclude:
   - '@deepseek-ai/dsh-workspace@0.3.0-rc.2'
   - '@deepseek-ai/dsh@0.3.0-rc.2'
   - '@deepseek-ai/schemastery@3.20.0'
-  - '@earendil-works/pi-ai@1.9.0'
-  - '@earendil-works/pi-schema@1.9.0'
-  - '@earendil-works/pi-telemetry@1.9.0'
 allowBuilds:
   # Build steps the pinned toolchain needs: esbuild's binary is required by tsx,
   # and the profile tests drive @deepseek-ai/dsh, which loads a subprocess
