@@ -1,6 +1,5 @@
 /** The existing admitted-peer gateway owns transport and authorization, as for settings. */
 import type { Context } from '@deepseek-ai/cordis'
-import type { TierSelection } from './service-tiers.ts'
 import {
   parseTier,
   parseTierIdentity,
@@ -9,7 +8,8 @@ import {
   TIER_NAMESPACE,
   TIER_SAVE_ERROR,
   type TierView,
-} from './tier-client.ts'
+} from './client/tier-contract.ts'
+import type { TierSelection } from './service-tiers.ts'
 
 const TYPERT_SERVICE = 'typert'
 const TIER_SERVICE = 'providerServiceTiers'

@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 import { type TestContext, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { Context } from '@deepseek-ai/cordis'
-import { TIER_CONTRIBUTION, TIER_NAMESPACE, type TierView } from '../src/tier-client.ts'
+import { TIER_CONTRIBUTION, TIER_NAMESPACE, type TierView } from '../src/client/tier-contract.ts'
 import { mountTierRemote } from '../src/tier-remote.ts'
 
 const ROUTE = ['example-provider', 'example-model'] as const

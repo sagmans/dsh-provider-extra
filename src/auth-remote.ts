@@ -23,7 +23,7 @@ import {
   type AuthEvent,
   type AuthPoll,
   type AuthStart,
-} from './tier-client.ts'
+} from './client/auth-contract.ts'
 
 /** A page that closes mid-login must not keep its credential key claimed until restart. */
 const ATTEMPT_TIMEOUT_MS = 10 * 60 * 1000
