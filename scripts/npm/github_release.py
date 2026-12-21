@@ -55,15 +55,20 @@ def _verify_actor_and_repo(target, owner):
         and repo["permissions"].get("admin") is True,
         "expected repository administration access not verified",
     )
+    # The release owner is still resolved to a numeric id because the tag ruleset names that
+    # account as a bypass actor; a login alone would let a renamed account silently drop out.
     user = _gh_get(target.gh_bin, f"users/{owner}")
-    require(
-        isinstance(user, dict)
-        and user.get("login", "").lower() == owner.lower()
-        and type(user.get("id")) is int
-        and user["id"] > 0,
-        "release owner identity not verified",
-    )
-    return user["id"]
+    if not isinstance(user, dict):
+        raise ReleaseError("release owner identity not verified")
+    user_id = user.get("id")
+    if (
+        str(user.get("login", "")).lower() != owner.lower()
+        or not isinstance(user_id, int)
+        or isinstance(user_id, bool)
+        or user_id <= 0
+    ):
+        raise ReleaseError("release owner identity not verified")
+    return user_id
 
 
 @dataclass(frozen=True)

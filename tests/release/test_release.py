@@ -5,7 +5,7 @@ import hashlib
 import io
 import json
 import os
-import subprocess
+import subprocess  # nosec B404  # local test fixture runner with shell=False
 import sys
 import tarfile
 import tempfile
@@ -75,7 +75,7 @@ class ReleaseTests(unittest.TestCase):
 
     def run_helper(self, action, **env):
         # Test fixture runs the local helper with an explicit argv array and shell=False.
-        return subprocess.run(  # noqa: S603
+        return subprocess.run(  # noqa: S603  # nosec B603  # explicit argv
             [sys.executable, str(HELPER), action],
             cwd=self.cwd,
             env={**self.env, **env},

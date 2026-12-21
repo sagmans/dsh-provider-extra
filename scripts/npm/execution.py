@@ -5,7 +5,7 @@ import os
 import pty
 import re
 import shlex
-import subprocess
+import subprocess  # nosec B404  # explicit argv subprocess wrapper with shell=False
 import sys
 import time
 from pathlib import Path
@@ -66,7 +66,9 @@ def run(command, *, data=None, check=True, tty=False):
         result = _run_in_pty(command)
     else:
         # Subprocess receives a validated argv array with shell=False.
-        result = subprocess.run(command, input=data, text=True, capture_output=True, check=False)  # noqa: S603
+        result = subprocess.run(  # noqa: S603  # nosec B603  # explicit argv
+            command, input=data, text=True, capture_output=True, check=False
+        )
     if check and result.returncode != 0:
         raise ReadFailure(f"{Path(command[0]).name} read failed; inspect authentication and service status privately")
     return result
@@ -79,7 +81,7 @@ def _run_in_pty(command):
     try:
         try:
             # Subprocess receives a validated argv array with shell=False.
-            process = subprocess.Popen(  # noqa: S603
+            process = subprocess.Popen(  # noqa: S603  # nosec B603  # explicit argv
                 command, stdin=slave, stdout=slave, stderr=slave, start_new_session=True
             )
         finally:
@@ -122,7 +124,13 @@ def _answer_prompt(master):
     return True
 
 
-def read_with_retry(operation, *, attempts=READ_ATTEMPTS, backoff=READ_BACKOFF_SECONDS, cap=READ_BACKOFF_CAP_SECONDS):
+def read_with_retry(
+    operation,
+    *,
+    attempts=READ_ATTEMPTS,
+    backoff: float = READ_BACKOFF_SECONDS,
+    cap: float = READ_BACKOFF_CAP_SECONDS,
+):
     """Retry a read that did not complete; a registry read can trail a completed write.
 
     Only a transport failure is repeated. A read that answered with the wrong shape or identity is a
@@ -149,5 +157,5 @@ def mutate(action, command, *, data=None):
         return
     # Inherited streams keep npm's interactive 2FA usable; callers must not record secrets.
     # Subprocess receives a validated argv array with shell=False.
-    result = subprocess.run(command, input=data, text=True, check=False)  # noqa: S603
+    result = subprocess.run(command, input=data, text=True, check=False)  # noqa: S603  # nosec B603  # explicit argv
     require(result.returncode == 0, "mutation failed or outcome unknown; inspect remote state before any retry")

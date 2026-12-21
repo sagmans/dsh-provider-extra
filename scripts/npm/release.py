@@ -235,8 +235,9 @@ def bootstrap(target):
     if os.environ.get("DRY_RUN", "0") != "1":
         # A registry read can lag the completed write; the write itself is never retried.
         metadata = read_with_retry(target.registry_metadata)
+        dist = metadata.get("dist") if isinstance(metadata, dict) else None
         require(
-            metadata.get("dist", {}).get("integrity") == setting("ARTIFACT_INTEGRITY"),
+            isinstance(dist, dict) and dist.get("integrity") == setting("ARTIFACT_INTEGRITY"),
             "published integrity mismatch; inspect remote state, do not retry",
         )
         print("Published version and integrity verified. This does not prove installation or provenance.")
