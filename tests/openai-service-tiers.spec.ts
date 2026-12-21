@@ -2,7 +2,6 @@
 
 import assert from 'node:assert/strict'
 import { it } from 'node:test'
-import { zstdDecompressSync } from 'node:zlib'
 import { Context } from '@deepseek-ai/cordis'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
 import type { Api, StreamOptions } from '@earendil-works/pi-ai'
@@ -14,20 +13,14 @@ import * as plugin from '../src/index.ts'
 import { createTierSelection, withServiceTiers } from '../src/service-tiers.ts'
 import { MemoryCredentials } from './login-host-fixture.ts'
 import { must } from './must.ts'
+import { captureTierRequests, mockCodexAccessToken } from './tier-wire-fixture.ts'
 
 const OPENAI = 'openai'
 const CODEX = 'openai-codex'
 const OTHER_SOURCE = 'openrouter'
 const GO_SOURCE = 'opencode-go'
 const ACCOUNT = 'example-tier-account'
-const AUTH_CLAIM = 'https://api.openai.com/auth'
-const ACCESS = [
-  'header',
-  Buffer.from(JSON.stringify({ [AUTH_CLAIM]: { chatgpt_account_id: ACCOUNT } })).toString(
-    'base64url',
-  ),
-  'signature',
-].join('.')
+const ACCESS = mockCodexAccessToken(ACCOUNT)
 const RESPONSES = 'openai-responses'
 const COMPLETIONS = 'openai-completions'
 const APIS = [RESPONSES, COMPLETIONS] as const
@@ -154,19 +147,10 @@ for (const api of APIS) {
             /unsupported service tier/,
           )
       }
-      const payloads: Record<string, unknown>[] = []
-      t.mock.method(
-        globalThis,
-        'fetch',
-        async (input: string | URL | Request, init?: RequestInit) => {
-          const request = new Request(input, init)
-          assert.equal(request.headers.get('authorization'), `Bearer ${KEY}`)
-          payloads.push((await request.json()) as Record<string, unknown>)
-          return new Response(api === RESPONSES ? RESPONSE : CHAT_RESPONSE, {
-            headers: { 'content-type': 'text/event-stream' },
-          })
-        },
-      )
+      const payloads = captureTierRequests(t, {
+        bearer: KEY,
+        response: api === RESPONSES ? RESPONSE : CHAT_RESPONSE,
+      })
       const prepared = await ctx.llm.prepareCall({ provider: id, model: MODEL })
       for await (const chunk of prepared.stream({ ...prepared.config, messages: [] })) {
         if (chunk.type === 'finish')
@@ -220,20 +204,11 @@ for (const api of APIS)
             },
           }
           const originalHook = options.onPayload
-          const payloads: Record<string, unknown>[] = []
-          t.mock.method(
-            globalThis,
-            'fetch',
-            async (input: string | URL | Request, init?: RequestInit) => {
-              const request = new Request(input, init)
-              assert.equal(request.headers.get('authorization'), `Bearer ${KEY}`)
-              assert.equal(request.headers.get(HEADER), HEADER_VALUE)
-              payloads.push((await request.json()) as Record<string, unknown>)
-              return new Response(api === RESPONSES ? RESPONSE : CHAT_RESPONSE, {
-                headers: { 'content-type': 'text/event-stream' },
-              })
-            },
-          )
+          const payloads = captureTierRequests(t, {
+            bearer: KEY,
+            header: [HEADER, HEADER_VALUE],
+            response: api === RESPONSES ? RESPONSE : CHAT_RESPONSE,
+          })
           for await (const event of provider[stream](
             model,
             normalizeContext({ messages: [] }),
@@ -305,20 +280,11 @@ for (const source of [OPENAI, GO_SOURCE, undefined])
         () => source,
       )
       assert.deepEqual(selection.choices(OPENAI, model.id), [])
-      const payloads: Record<string, unknown>[] = []
-      t.mock.method(
-        globalThis,
-        'fetch',
-        async (input: string | URL | Request, init?: RequestInit) => {
-          const request = new Request(input, init)
-          assert.equal(request.headers.get('authorization'), `Bearer ${ACCESS}`)
-          const body = Buffer.from(await request.arrayBuffer())
-          const decoded =
-            request.headers.get('content-encoding') === 'zstd' ? zstdDecompressSync(body) : body
-          payloads.push(JSON.parse(decoded.toString()) as Record<string, unknown>)
-          return new Response(RESPONSE, { headers: { 'content-type': 'text/event-stream' } })
-        },
-      )
+      const payloads = captureTierRequests(t, {
+        bearer: ACCESS,
+        response: RESPONSE,
+        decompressZstd: true,
+      })
       for await (const event of provider[stream](model, normalizeContext({ messages: [] }), {
         apiKey: ACCESS,
       }))
@@ -348,20 +314,11 @@ for (const api of APIS)
         must(withServiceTiers(profiles, selection.current, () => OPENAI).get(ALIAS)).piProvider,
       )
       const model = provider.getModels()[0]
-      const payloads: Record<string, unknown>[] = []
-      t.mock.method(
-        globalThis,
-        'fetch',
-        async (input: string | URL | Request, init?: RequestInit) => {
-          const request = new Request(input, init)
-          assert.equal(request.headers.get('authorization'), `Bearer ${KEY}`)
-          assert.equal(request.headers.get(HEADER), HEADER_VALUE)
-          payloads.push((await request.json()) as Record<string, unknown>)
-          return new Response(api === RESPONSES ? RESPONSE : CHAT_RESPONSE, {
-            headers: { 'content-type': 'text/event-stream' },
-          })
-        },
-      )
+      const payloads = captureTierRequests(t, {
+        bearer: KEY,
+        header: [HEADER, HEADER_VALUE],
+        response: api === RESPONSES ? RESPONSE : CHAT_RESPONSE,
+      })
       const base: StreamOptions = {
         apiKey: KEY,
         temperature: TEMPERATURE,

@@ -1,6 +1,6 @@
 /** Startup service publication is the stock runner's only activation boundary. */
 import assert from 'node:assert/strict'
-import { it } from 'node:test'
+import { it, type TestContext } from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
 import type { GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import LlmRuntime, { LlmAdapter, markAgentLoopRequest } from '@deepseek-ai/dsh-llm'
@@ -16,6 +16,27 @@ const REPLACEMENT = 'example-replacement-session'
 const FAST = 'fast'
 const CLEAR = 'provider-default'
 const PRIORITY = 'priority'
+
+/** Capture process stdout and stderr writes for one test without mutating global streams after teardown. */
+function captureProcessStreams(t: TestContext) {
+  const captured = {
+    output: '',
+    diagnostic: '',
+    reset() {
+      this.output = ''
+      this.diagnostic = ''
+    },
+  }
+  t.mock.method(process.stdout, 'write', (text: string) => {
+    captured.output += text
+    return true
+  })
+  t.mock.method(process.stderr, 'write', (text: string) => {
+    captured.diagnostic += text
+    return true
+  })
+  return captured
+}
 
 it('rejects invalid tiers before the stock runner can observe headlessStartup', async (t) => {
   const ctx = new Context()
@@ -54,16 +75,7 @@ it('rejects invalid tiers before the stock runner can observe headlessStartup', 
 })
 
 it('preserves task, stdin, json, resume and separator grammar without activating help', async (t) => {
-  let output = ''
-  let diagnostic = ''
-  t.mock.method(process.stdout, 'write', (text: string) => {
-    output += text
-    return true
-  })
-  t.mock.method(process.stderr, 'write', (text: string) => {
-    diagnostic += text
-    return true
-  })
+  const streams = captureProcessStreams(t)
   const cases = [
     { args: ['example', 'task'], task: TASK, sessionId: undefined, json: false },
     { args: ['--json', '--session-id', SESSION, TASK], task: TASK, sessionId: SESSION, json: true },
@@ -103,8 +115,8 @@ it('preserves task, stdin, json, resume and separator grammar without activating
         json: sample.json,
       })
       assert.deepEqual(activations, [[undefined, sample.sessionId, agents]])
-      assert.equal(output, '')
-      assert.equal(diagnostic, '')
+      assert.equal(streams.output, '')
+      assert.equal(streams.diagnostic, '')
     } finally {
       await ctx.fiber.dispose()
     }
@@ -120,7 +132,7 @@ it('preserves task, stdin, json, resume and separator grammar without activating
       startup.apply(ctx)
       assert.deepEqual(exits, [0])
       assert.equal(ctx.get('headlessStartup'), undefined)
-      assert.match(output, /--service-tier/)
+      assert.match(streams.output, /--service-tier/)
     } finally {
       await ctx.fiber.dispose()
     }
@@ -128,16 +140,7 @@ it('preserves task, stdin, json, resume and separator grammar without activating
 })
 
 it('rejects usage errors with one launcher exit and correctly framed diagnostics', async (t) => {
-  let output = ''
-  let diagnostic = ''
-  t.mock.method(process.stdout, 'write', (text: string) => {
-    output += text
-    return true
-  })
-  t.mock.method(process.stderr, 'write', (text: string) => {
-    diagnostic += text
-    return true
-  })
+  const streams = captureProcessStreams(t)
   const cases = [
     { args: ['--json', '--unknown'], json: true },
     { args: ['--service-tier'], json: false },
@@ -149,8 +152,7 @@ it('rejects usage errors with one launcher exit and correctly framed diagnostics
     { args: ['--service-tier=invalid', '--', '--json'], json: false },
   ]
   for (const sample of cases) {
-    output = ''
-    diagnostic = ''
+    streams.reset()
     const ctx = new Context()
     const exits: number[] = []
     ctx.provide('cmdlineArgs', { get: () => sample.args })
@@ -162,13 +164,13 @@ it('rejects usage errors with one launcher exit and correctly framed diagnostics
       assert.deepEqual(exits, [1], sample.args.join(' '))
       assert.equal(ctx.get('headlessStartup'), undefined)
       if (sample.json) {
-        const record = JSON.parse(output)
+        const record = JSON.parse(streams.output)
         assert.equal(record.type, 'error')
         assert.ok(record.message.length > 0)
-        assert.equal(diagnostic, '')
+        assert.equal(streams.diagnostic, '')
       } else {
-        assert.equal(output, '')
-        assert.match(diagnostic, /^error: /)
+        assert.equal(streams.output, '')
+        assert.match(streams.diagnostic, /^error: /)
       }
     } finally {
       await ctx.fiber.dispose()

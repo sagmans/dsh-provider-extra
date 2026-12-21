@@ -5,7 +5,6 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { it } from 'node:test'
-import { zstdDecompressSync } from 'node:zlib'
 import { Context } from '@deepseek-ai/cordis'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
 import { normalizeContext } from '@earendil-works/pi-ai'
@@ -15,6 +14,7 @@ import * as plugin from '../src/index.ts'
 import { createTierSelection, mountServiceTiers, withServiceTiers } from '../src/service-tiers.ts'
 import { MemoryCredentials } from './login-host-fixture.ts'
 import { must } from './must.ts'
+import { captureTierRequests, mockCodexAccessToken } from './tier-wire-fixture.ts'
 
 const PROVIDER = DEFAULT_CODEX_ROUTE_ID
 const MODEL = 'gpt-5.6-luna'
@@ -298,14 +298,7 @@ for (const stream of STREAMS) {
 }
 
 const ACCOUNT = 'tier-local-account'
-const AUTH_CLAIM = 'https://api.openai.com/auth'
-const ACCESS = [
-  'header',
-  Buffer.from(JSON.stringify({ [AUTH_CLAIM]: { chatgpt_account_id: ACCOUNT } })).toString(
-    'base64url',
-  ),
-  'signature',
-].join('.')
+const ACCESS = mockCodexAccessToken(ACCOUNT)
 const GRANT = {
   type: 'oauth',
   access: ACCESS,
@@ -347,20 +340,11 @@ for (const stream of STREAMS) {
       must(withServiceTiers(profiles, selection.current).get(PROVIDER)).piProvider,
     )
     const model = must(provider.getModels().find((entry) => entry.id === MODEL))
-    const payloads: Record<string, unknown>[] = []
-    t.mock.method(
-      globalThis,
-      'fetch',
-      async (input: string | URL | Request, init?: RequestInit) => {
-        const request = new Request(input, init)
-        assert.equal(request.headers.get('authorization'), `Bearer ${ACCESS}`)
-        const body = Buffer.from(await request.arrayBuffer())
-        const decoded =
-          request.headers.get('content-encoding') === 'zstd' ? zstdDecompressSync(body) : body
-        payloads.push(JSON.parse(decoded.toString()) as Record<string, unknown>)
-        return new Response(RESPONSE, { headers: { 'content-type': 'text/event-stream' } })
-      },
-    )
+    const payloads = captureTierRequests(t, {
+      bearer: ACCESS,
+      response: RESPONSE,
+      decompressZstd: true,
+    })
     for (const [override, expected] of INVOCATION_CASES) {
       let hookPayload: Record<string, unknown> | undefined
       const options = {
@@ -441,21 +425,12 @@ for (const managed of [false, true])
         const mounted = await ctx.plugin(plugin, config as never)
         t.after(() => mounted.dispose())
         assert.equal(ctx.providerServiceTiers.choices(route, MODEL).length, 3)
-        const payloads: Record<string, unknown>[] = []
-        t.mock.method(
-          globalThis,
-          'fetch',
-          async (input: string | URL | Request, init?: RequestInit) => {
-            const request = new Request(input, init)
-            assert.equal(request.headers.get('authorization'), `Bearer ${ACCESS}`)
-            const body = Buffer.from(await request.arrayBuffer())
-            // Codex compresses its wire body; decoding it proves the actual serialized policy.
-            const decoded =
-              request.headers.get('content-encoding') === 'zstd' ? zstdDecompressSync(body) : body
-            payloads.push(JSON.parse(decoded.toString()) as Record<string, unknown>)
-            return new Response(RESPONSE, { headers: { 'content-type': 'text/event-stream' } })
-          },
-        )
+        // Codex compresses its wire body; decoding it proves the actual serialized policy.
+        const payloads = captureTierRequests(t, {
+          bearer: ACCESS,
+          response: RESPONSE,
+          decompressZstd: true,
+        })
         const prepared = await ctx.llm.prepareCall({ provider: route, model: MODEL })
         const chunks = []
         for await (const chunk of prepared.stream({ ...prepared.config, messages: [] }))

@@ -16,7 +16,6 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { after, before, describe, it } from 'node:test'
 import type { GenerateOptions, Message, StreamChunk } from '@deepseek-ai/dsh-llm'
-import { LlmError } from '@deepseek-ai/dsh-llm'
 import { PiAiAdapter } from '@deepseek-ai/dsh-llm-pi-ai'
 import { builtinProviders } from '@earendil-works/pi-ai/providers/all'
 import type { Config as ConfigShape } from '../src/index.ts'
@@ -31,6 +30,7 @@ import {
   SESSION_HEADER_NAME,
 } from '../src/opencode-go.ts'
 import { must } from './must.ts'
+import { assertRouteSelectionEdgeCases } from './route-selection-fixture.ts'
 
 /**
  * Resolve one raw entry document the way the loader hands it to the schema: a
@@ -367,40 +367,13 @@ describe('exact model selection', () => {
     assert.equal(chosen[0].baseUrl, baseRoute.baseURL)
   })
 
-  it('keeps a repeated id as one model at its first position', () => {
-    assert.deepEqual(servedIds({ models: [CATALOG_MODEL_ID, CATALOG_MODEL_ID] }), [
-      CATALOG_MODEL_ID,
-    ])
-  })
-
-  it('serves nothing when the selection is declared empty', () => {
-    // A composition entry never reaches this state: its schema materializes an
-    // undeclared array as an empty one, and the wiring reads an empty
-    // declaration as no selection at all.
-    assert.deepEqual(servedIds({ models: [] }), [])
-  })
-
-  it('refuses a selected id nothing resolves, naming the route and the id', () => {
-    assert.throws(
-      () => buildOpenCodeGoProfile({ ...baseRoute, models: [CATALOG_MODEL_ID, 'no-such-model'] }),
-      (error: unknown) =>
-        error instanceof LlmError &&
-        /UNKNOWN_MODEL/.test(error.code) &&
-        error.message.includes(baseRoute.provider) &&
-        error.message.includes('no-such-model'),
-    )
-  })
-
-  it('refuses a selected extra whose template does not resolve', () => {
-    assert.throws(
-      () =>
-        buildOpenCodeGoProfile({
-          ...baseRoute,
-          models: ['bad-flash'],
-          extraModels: [{ id: 'bad-flash', template: 'no-such-model' }],
-        }),
-      (error: unknown) => error instanceof LlmError && error.message.includes('bad-flash'),
-    )
+  it('handles repeated, empty, and unresolvable model selections', () => {
+    assertRouteSelectionEdgeCases({
+      build: (override) => buildOpenCodeGoProfile({ ...baseRoute, ...override }),
+      providerId: baseRoute.provider,
+      catalogModelId: CATALOG_MODEL_ID,
+      extraId: 'bad-flash',
+    })
   })
 
   it('streams a selected extra through the mock gateway with the session header', async () => {
