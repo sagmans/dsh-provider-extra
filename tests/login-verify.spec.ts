@@ -5,7 +5,7 @@
  */
 
 import assert from 'node:assert/strict'
-import { describe, it } from 'node:test'
+import { test } from 'node:test'
 import type { Api, AssistantMessage, Credential, Model } from '@earendil-works/pi-ai'
 import type { KeyProbe } from '../src/login-verify.ts'
 import { PendingCredentialStore, proveApiKey } from '../src/login-verify.ts'
@@ -41,126 +41,122 @@ function probeOf(
   } as unknown as KeyProbe
 }
 
-describe('proveApiKey', () => {
-  it('accepts the answer a working key draws, whatever the model chose to do with the token', async () => {
-    await proveApiKey(probeOf([MODEL], answer('length')), 'anthropic')
-  })
-
-  it('repeats the provider explanation instead of inventing one', async () => {
-    await assert.rejects(
-      proveApiKey(probeOf([MODEL], answer('error', '401 API key is invalid.')), 'anthropic'),
-      /provider did not accept this API key: 401 API key is invalid\./u,
-    )
-  })
-
-  it('blames a silent provider rather than the key', async () => {
-    await assert.rejects(
-      proveApiKey(probeOf([MODEL], answer('aborted')), 'anthropic'),
-      /did not answer in time/u,
-    )
-  })
-
-  it('rejects a key that no model can verify without blaming the key', async () => {
-    const asked = { count: 0 }
-    await assert.rejects(
-      proveApiKey(probeOf([], answer('error', 'never sent'), asked), EMPTY_PROVIDER_ID),
-      { message: NO_MODELS_ERROR },
-    )
-    assert.equal(asked.count, 0)
-  })
-
-  it('does not inspect models or send a request when already cancelled', async (t) => {
-    const controller = new AbortController()
-    const models = probeOf([MODEL], answer('stop'))
-    const listed = t.mock.method(models, 'getModels')
-    const completed = t.mock.method(models, 'completeSimple')
-    controller.abort(CANCELLED)
-    await assert.rejects(
-      proveApiKey(models, PROVIDER_ID, controller.signal),
-      (error) => error === CANCELLED,
-    )
-    assert.equal(listed.mock.callCount(), 0)
-    assert.equal(completed.mock.callCount(), 0)
-  })
-
-  it('passes caller cancellation and its reason to the probe', async (t) => {
-    const controller = new AbortController()
-    const models = probeOf([MODEL], answer('stop'))
-    let probeSignal: AbortSignal | undefined
-    t.mock.method(
-      models,
-      'completeSimple',
-      async (...[_model, _context, options]: Parameters<KeyProbe['completeSimple']>) => {
-        probeSignal = options?.signal
-        controller.abort(CANCELLED)
-        return answer('aborted')
-      },
-    )
-    await assert.rejects(
-      proveApiKey(models, PROVIDER_ID, controller.signal),
-      (error) => error === CANCELLED,
-    )
-    assert.equal(probeSignal?.aborted, true)
-    assert.equal(probeSignal?.reason, CANCELLED)
-  })
-
-  it('rejects a successful answer when the transport ignored caller cancellation', async (t) => {
-    const controller = new AbortController()
-    const models = probeOf([MODEL], answer('stop'))
-    t.mock.method(models, 'completeSimple', async () => {
-      controller.abort(CANCELLED)
-      return answer('stop')
-    })
-    await assert.rejects(
-      proveApiKey(models, PROVIDER_ID, controller.signal),
-      (error) => error === CANCELLED,
-    )
-  })
-
-  it('retains the 20-second deadline when a caller signal is present', async (t) => {
-    const controller = new AbortController()
-    const deadline = new AbortController()
-    const timeout = t.mock.method(AbortSignal, 'timeout', () => deadline.signal)
-    const models = probeOf([MODEL], answer('stop'))
-    let probeSignal: AbortSignal | undefined
-    t.mock.method(
-      models,
-      'completeSimple',
-      async (...[_model, _context, options]: Parameters<KeyProbe['completeSimple']>) => {
-        probeSignal = options?.signal
-        deadline.abort(TIMED_OUT)
-        return answer('stop')
-      },
-    )
-    await assert.rejects(
-      proveApiKey(models, PROVIDER_ID, controller.signal),
-      (error) => error === TIMED_OUT,
-    )
-    assert.equal(timeout.mock.calls[0]?.arguments[0], PROBE_TIMEOUT_MS)
-    assert.equal(probeSignal?.aborted, true)
-    assert.equal(probeSignal?.reason, TIMED_OUT)
-    assert.equal(controller.signal.aborted, false)
-  })
-
-  it('rechecks the deadline without an optional caller signal', async (t) => {
-    const deadline = new AbortController()
-    t.mock.method(AbortSignal, 'timeout', () => deadline.signal)
-    const models = probeOf([MODEL], answer('stop'))
-    t.mock.method(models, 'completeSimple', async () => {
-      deadline.abort(TIMED_OUT)
-      return answer('stop')
-    })
-    await assert.rejects(proveApiKey(models, PROVIDER_ID), (error) => error === TIMED_OUT)
-  })
+test('proveApiKey accepts the answer a working key draws, whatever the model chose to do with the token', async () => {
+  await proveApiKey(probeOf([MODEL], answer('length')), 'anthropic')
 })
 
-describe('PendingCredentialStore', () => {
-  it('holds a credential as metadata and forgets it on delete', async () => {
-    const store = new PendingCredentialStore()
-    await store.modify('anthropic', async () => ({ type: 'api_key', key: 'sk-test' }) as Credential)
-    assert.deepEqual(await store.list(), [{ providerId: 'anthropic', type: 'api_key' }])
-    assert.deepEqual(await store.read('anthropic'), { type: 'api_key', key: 'sk-test' })
-    await store.delete('anthropic')
-    assert.equal(await store.read('anthropic'), undefined)
+test('proveApiKey repeats the provider explanation instead of inventing one', async () => {
+  await assert.rejects(
+    proveApiKey(probeOf([MODEL], answer('error', '401 API key is invalid.')), 'anthropic'),
+    /provider did not accept this API key: 401 API key is invalid\./u,
+  )
+})
+
+test('proveApiKey blames a silent provider rather than the key', async () => {
+  await assert.rejects(
+    proveApiKey(probeOf([MODEL], answer('aborted')), 'anthropic'),
+    /did not answer in time/u,
+  )
+})
+
+test('proveApiKey rejects a key that no model can verify without blaming the key', async () => {
+  const asked = { count: 0 }
+  await assert.rejects(
+    proveApiKey(probeOf([], answer('error', 'never sent'), asked), EMPTY_PROVIDER_ID),
+    { message: NO_MODELS_ERROR },
+  )
+  assert.equal(asked.count, 0)
+})
+
+test('proveApiKey does not inspect models or send a request when already cancelled', async (t) => {
+  const controller = new AbortController()
+  const models = probeOf([MODEL], answer('stop'))
+  const listed = t.mock.method(models, 'getModels')
+  const completed = t.mock.method(models, 'completeSimple')
+  controller.abort(CANCELLED)
+  await assert.rejects(
+    proveApiKey(models, PROVIDER_ID, controller.signal),
+    (error) => error === CANCELLED,
+  )
+  assert.equal(listed.mock.callCount(), 0)
+  assert.equal(completed.mock.callCount(), 0)
+})
+
+test('proveApiKey passes caller cancellation and its reason to the probe', async (t) => {
+  const controller = new AbortController()
+  const models = probeOf([MODEL], answer('stop'))
+  let probeSignal: AbortSignal | undefined
+  t.mock.method(
+    models,
+    'completeSimple',
+    async (...[_model, _context, options]: Parameters<KeyProbe['completeSimple']>) => {
+      probeSignal = options?.signal
+      controller.abort(CANCELLED)
+      return answer('aborted')
+    },
+  )
+  await assert.rejects(
+    proveApiKey(models, PROVIDER_ID, controller.signal),
+    (error) => error === CANCELLED,
+  )
+  assert.equal(probeSignal?.aborted, true)
+  assert.equal(probeSignal?.reason, CANCELLED)
+})
+
+test('proveApiKey rejects a successful answer when the transport ignored caller cancellation', async (t) => {
+  const controller = new AbortController()
+  const models = probeOf([MODEL], answer('stop'))
+  t.mock.method(models, 'completeSimple', async () => {
+    controller.abort(CANCELLED)
+    return answer('stop')
   })
+  await assert.rejects(
+    proveApiKey(models, PROVIDER_ID, controller.signal),
+    (error) => error === CANCELLED,
+  )
+})
+
+test('proveApiKey retains the 20-second deadline when a caller signal is present', async (t) => {
+  const controller = new AbortController()
+  const deadline = new AbortController()
+  const timeout = t.mock.method(AbortSignal, 'timeout', () => deadline.signal)
+  const models = probeOf([MODEL], answer('stop'))
+  let probeSignal: AbortSignal | undefined
+  t.mock.method(
+    models,
+    'completeSimple',
+    async (...[_model, _context, options]: Parameters<KeyProbe['completeSimple']>) => {
+      probeSignal = options?.signal
+      deadline.abort(TIMED_OUT)
+      return answer('stop')
+    },
+  )
+  await assert.rejects(
+    proveApiKey(models, PROVIDER_ID, controller.signal),
+    (error) => error === TIMED_OUT,
+  )
+  assert.equal(timeout.mock.calls[0]?.arguments[0], PROBE_TIMEOUT_MS)
+  assert.equal(probeSignal?.aborted, true)
+  assert.equal(probeSignal?.reason, TIMED_OUT)
+  assert.equal(controller.signal.aborted, false)
+})
+
+test('proveApiKey rechecks the deadline without an optional caller signal', async (t) => {
+  const deadline = new AbortController()
+  t.mock.method(AbortSignal, 'timeout', () => deadline.signal)
+  const models = probeOf([MODEL], answer('stop'))
+  t.mock.method(models, 'completeSimple', async () => {
+    deadline.abort(TIMED_OUT)
+    return answer('stop')
+  })
+  await assert.rejects(proveApiKey(models, PROVIDER_ID), (error) => error === TIMED_OUT)
+})
+
+test('PendingCredentialStore holds a credential as metadata and forgets it on delete', async () => {
+  const store = new PendingCredentialStore()
+  await store.modify('anthropic', async () => ({ type: 'api_key', key: 'sk-test' }) as Credential)
+  assert.deepEqual(await store.list(), [{ providerId: 'anthropic', type: 'api_key' }])
+  assert.deepEqual(await store.read('anthropic'), { type: 'api_key', key: 'sk-test' })
+  await store.delete('anthropic')
+  assert.equal(await store.read('anthropic'), undefined)
 })

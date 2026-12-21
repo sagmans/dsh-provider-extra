@@ -181,44 +181,41 @@ function gatedStore(stage: Stage, boundary: Boundary, writes: StoreWrites): Code
 }
 
 /** One Codex route on the aliased subscription, the shape whose grant the store must share. */
-function catalogConfig() {
-  return {
-    catalog: {
-      version: 1,
-      providers: [
-        {
-          id: ROUTE,
-          name: 'Codex',
-          source: SOURCE,
-          auth: { credentialProvider: SOURCE },
-          baseURL: BASE_URL,
-          transport: 'sse',
-          models: [{ id: MODEL, name: MODEL_NAME }],
-        },
-      ],
-      default: SELECTION,
-    },
-  }
+const CATALOG_CONFIG = {
+  catalog: {
+    version: 1,
+    providers: [
+      {
+        id: ROUTE,
+        name: 'Codex',
+        source: SOURCE,
+        auth: { credentialProvider: SOURCE },
+        baseURL: BASE_URL,
+        transport: 'sse',
+        models: [{ id: MODEL, name: MODEL_NAME }],
+      },
+    ],
+    default: SELECTION,
+  },
 }
 
 /** A competing plugin arrives while auth waits. */
 function mountCompetitor(ctx: Context): Promise<Mounted> {
-  return ctx.plugin({
-    inject: ['llm'],
-    apply(owner: Context) {
-      owner.llm.registerAdapter(['external'], {
-        providerInfo: () => ({ id: 'external', name: 'External' }),
-        providerRetryPolicy: () => undefined,
-      } as never)
-    },
-  }) as unknown as Promise<Mounted>
+  const adapter = {
+    providerInfo: () => ({ id: 'external', name: 'External' }),
+    providerRetryPolicy: () => undefined,
+  }
+  const applyCompetitor = (owner: Context): void => {
+    owner.llm.registerAdapter(['external'], adapter as never)
+  }
+  return ctx.plugin({ inject: ['llm'], apply: applyCompetitor }) as unknown as Promise<Mounted>
 }
 
 /** A changed Config forces replacement, not a no-op update of the same generation. */
 async function reloadCatalog(
   ctx: Context,
   mounted: Generation,
-  config: ReturnType<typeof catalogConfig>,
+  config: typeof CATALOG_CONFIG,
 ): Promise<void> {
   const defaults = ctx.get('agentDefaultModel')
   const candidate = structuredClone(config)
@@ -268,47 +265,54 @@ function assertOutcome(
     )
 }
 
-for (const stage of STAGES)
-  for (const topology of TOPOLOGIES) {
-    test(`mounted Codex handles ${topology} during ${stage}`, async (t) => {
-      const boundary = holdBoundary()
-      const requests: string[] = []
-      const writes: StoreWrites = { commits: 0, persisted: undefined }
-      mockTransport(t, stage, topology, boundary, requests)
-      const store = gatedStore(stage, boundary, writes)
-      const ctx = new Context()
-      const runtime = await ctx.plugin(LlmRuntime)
-      const credentials = await ctx.plugin((owner: Context) => owner.provide('credentials', store))
-      const config = catalogConfig()
-      const mounted = await ctx.plugin(plugin, config as never)
-      let external: Mounted | undefined
-      try {
-        const prepared = await ctx.llm.prepareCall(SELECTION)
-        const result = (async (): Promise<LlmFailure> => {
-          for await (const chunk of prepared.stream({ ...prepared.config, messages: [] })) {
-            if (chunk.type === 'finish' && chunk.reason.kind === 'error')
-              return chunk.reason.failure
-          }
-          throw new Error('expected a structured request failure')
-        })()
-        await Promise.race([
-          boundary.reached,
-          result.then(() => {
-            throw new Error('auth finished before the delayed boundary')
-          }),
-        ])
-        if (topology === 'collision') external = await mountCompetitor(ctx)
-        else await reloadCatalog(ctx, mounted as unknown as Generation, config)
-        boundary.release()
-        assertOutcome(stage, topology, await result, requests, writes)
-        await external?.dispose()
-        assert.deepEqual(ctx.get('agentDefaultModel').currentSelection(), SELECTION)
-      } finally {
-        boundary.release()
-        await external?.dispose()
-        await mounted.dispose()
-        await credentials.dispose()
-        await runtime.dispose()
-      }
-    })
+/** Collect the terminal error emitted when a prepared stream fails. */
+async function readStreamFailure(prepared: Awaited<ReturnType<Context['llm']['prepareCall']>>) {
+  for await (const chunk of prepared.stream({ ...prepared.config, messages: [] })) {
+    if (chunk.type === 'finish' && chunk.reason.kind === 'error') return chunk.reason.failure
   }
+  throw new Error('expected a structured request failure')
+}
+
+/** Hold one auth boundary and verify that a topology change stays isolated. */
+async function runOwnershipCase(t: TestContext, stage: Stage, topology: Topology): Promise<void> {
+  const boundary = holdBoundary()
+  const requests: string[] = []
+  const writes: StoreWrites = { commits: 0, persisted: undefined }
+  mockTransport(t, stage, topology, boundary, requests)
+  const store = gatedStore(stage, boundary, writes)
+  const ctx = new Context()
+  const runtime = await ctx.plugin(LlmRuntime)
+  const credentials = await ctx.plugin((owner: Context) => owner.provide('credentials', store))
+  const config = structuredClone(CATALOG_CONFIG)
+  const mounted = await ctx.plugin(plugin, config as never)
+  let external: Mounted | undefined
+  try {
+    const prepared = await ctx.llm.prepareCall(SELECTION)
+    const result = readStreamFailure(prepared)
+    await Promise.race([
+      boundary.reached,
+      result.then(() => {
+        throw new Error('auth finished before the delayed boundary')
+      }),
+    ])
+    if (topology === 'collision') external = await mountCompetitor(ctx)
+    else await reloadCatalog(ctx, mounted as unknown as Generation, config)
+    boundary.release()
+    assertOutcome(stage, topology, await result, requests, writes)
+    await external?.dispose()
+    assert.deepEqual(ctx.get('agentDefaultModel').currentSelection(), SELECTION)
+  } finally {
+    boundary.release()
+    await external?.dispose()
+    await mounted.dispose()
+    await credentials.dispose()
+    await runtime.dispose()
+  }
+}
+
+for (const stage of STAGES) {
+  for (const topology of TOPOLOGIES) {
+    test(`mounted Codex handles ${topology} during ${stage}`, (t) =>
+      runOwnershipCase(t, stage, topology))
+  }
+}
