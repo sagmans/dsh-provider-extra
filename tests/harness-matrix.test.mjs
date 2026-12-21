@@ -2,12 +2,8 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import {
-  admitsVersion,
-  checkMatrix,
-  compareVersions,
-  satisfiesRange,
-} from '../tools/harness-matrix.mjs'
+import { checkMatrix } from '../tools/harness-matrix.mjs'
+import { admitsVersion, compareVersions, satisfiesRange } from '../tools/harness-semver.mjs'
 
 const RANGE = '>=0.2.1-rc.1 <0.3.0-0'
 const RELEASES = ['0.2.1-rc.2']
