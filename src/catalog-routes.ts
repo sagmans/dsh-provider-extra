@@ -6,6 +6,17 @@ import { createProvider } from '@earendil-works/pi-ai'
 import { builtinProviders } from '@earendil-works/pi-ai/providers/all'
 import type { CatalogProvider } from './catalog.ts'
 import { PROTOCOL_STREAMS } from './catalog-protocols.ts'
+import {
+  catalogError,
+  catalogMap,
+  catalogNumber,
+  catalogRecord,
+  catalogString,
+  catalogStrings,
+  freezeCatalogValue,
+  validateHeaders,
+  validateMetadata,
+} from './catalog-validation.ts'
 import { type CompatPiAiProviderProfile, DEFAULT_PROFILE_LIMITS } from './harness-compat.ts'
 
 const ERROR_PREFIX = 'dsh-provider-extra: catalog '
@@ -23,251 +34,15 @@ const ROUTE_FIELDS = [
   'fallbackSessionId',
 ]
 const MODEL_FIELDS = ['id', 'name', 'aliases', 'template', 'metadata', 'defaultMaxTokens']
-const METADATA_FIELDS = [
-  'api',
-  'reasoning',
-  'input',
-  'cost',
-  'contextWindow',
-  'maxTokens',
-  'thinkingLevelMap',
-  'headers',
-  'compat',
-]
 const REQUIRED_METADATA = ['api', 'reasoning', 'input', 'cost', 'contextWindow', 'maxTokens']
-const COST_FIELDS = ['input', 'output', 'cacheRead', 'cacheWrite']
 export const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 const TRANSPORTS = ['sse', 'websocket', 'websocket-cached', 'auto']
 const GO_SOURCE = 'opencode-go'
 const CODEX_SOURCE = 'openai-codex'
 const SESSION_HEADER = 'x-opencode-session'
 const HTTP_PROTOCOLS = ['http:', 'https:']
-const COMPLETIONS_API = 'openai-completions'
-const RESPONSES_APIS = ['openai-responses', 'azure-openai-responses', 'openai-codex-responses']
-const ANTHROPIC_API = 'anthropic-messages'
-const COMPLETIONS_FLAGS = [
-  'supportsStore',
-  'supportsDeveloperRole',
-  'supportsReasoningEffort',
-  'supportsUsageInStreaming',
-  'supportsFinishReason',
-  'requiresToolResultName',
-  'requiresAssistantAfterToolResult',
-  'requiresThinkingAsText',
-  'requiresReasoningContentOnAssistantMessages',
-  'zaiToolStream',
-  'supportsThinkingTokenBudget',
-  'supportsOpenAIGrammarTools',
-  'supportsStrictMode',
-  'sendSessionAffinityHeaders',
-  'supportsLongCacheRetention',
-]
-const RESPONSES_FLAGS = [
-  'supportsDeveloperRole',
-  'supportsLongCacheRetention',
-  'supportsStrictMode',
-  'supportsOpenAIGrammarTools',
-  'supportsAdditionalTools',
-  'supportsToolSearch',
-  'supportsExplicitPromptCacheMode',
-  'supportsMaxOutputTokens',
-]
-const ANTHROPIC_FLAGS = [
-  'supportsEagerToolInputStreaming',
-  'supportsLongCacheRetention',
-  'sendSessionAffinityHeaders',
-  'supportsCacheControlOnTools',
-  'supportsTemperature',
-  'forceAdaptiveThinking',
-  'allowEmptySignature',
-  'supportsStrictTools',
-  'supportsMidConvoEffort',
-  'supportsToolReferences',
-]
 const FILTER_NEEDS_SOURCE = 'filter expands the catalog of an installed source'
 const PROTOCOL_REQUIRED = 'a route with no installed source must declare its protocol'
-const COMPAT_ENUMS: Record<string, readonly string[]> = {
-  maxTokensField: ['max_completion_tokens', 'max_tokens'],
-  thinkingFormat: [
-    'openai',
-    'openrouter',
-    'deepseek',
-    'together',
-    'baseten',
-    'zai',
-    'qwen',
-    'chat-template',
-    'qwen-chat-template',
-    'string-thinking',
-    'ant-ling',
-  ],
-  thinkingTokenBudgetField: ['thinking_token_budget', 'thinking_budget', 'thinking_budget_tokens'],
-  cacheControlFormat: ['anthropic'],
-  deferredToolsMode: ['kimi'],
-  sessionAffinityFormat: ['openai', 'openai-nosession', 'openrouter'],
-}
-/** @internal Consistent paths make invalid declarations repairable before publication. */
-export function catalogError(path: string, reason: string): never {
-  throw new Error(`${ERROR_PREFIX + path}: ${reason}`)
-}
-
-/** @internal Unknown fields must fail rather than look applied. */
-export function catalogRecord(
-  value: unknown,
-  fields: readonly string[] | undefined,
-  path: string,
-): Record<string, unknown> {
-  if (
-    value === null ||
-    typeof value !== 'object' ||
-    Array.isArray(value) ||
-    ![Object.prototype, null].includes(Object.getPrototypeOf(value))
-  )
-    catalogError(path, 'expected an object')
-  for (const key of Reflect.ownKeys(value)) {
-    if (typeof key !== 'string' || (fields && !fields.includes(key)))
-      catalogError(path, `unknown field ${String(key)}`)
-    const descriptor = Object.getOwnPropertyDescriptor(value, key)
-    // A proxy can list a key it then refuses to describe; that is not a plain value either.
-    if (descriptor === undefined || !('value' in descriptor))
-      catalogError(path, 'accessors are not configuration values')
-  }
-  return value as Record<string, unknown>
-}
-
-/** @internal IDs and labels cannot hide accidental whitespace or control characters. */
-export function catalogString(value: unknown, path: string): asserts value is string {
-  if (
-    typeof value !== 'string' ||
-    !value.trim() ||
-    value !== value.trim() ||
-    // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point of this validation.
-    /[\u0000-\u001f\u007f]/u.test(value)
-  ) {
-    catalogError(
-      path,
-      'expected a nonempty string without surrounding whitespace or control characters',
-    )
-  }
-}
-
-/** @internal Deep freezing protects old snapshots from callers retaining nested references. */
-export function freezeCatalogValue<T>(value: T): T {
-  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
-    for (const member of Object.values(value)) freezeCatalogValue(member)
-    Object.freeze(value)
-  }
-  return value
-}
-
-/** @internal A frozen Map still permits set(); a facade keeps its mutable storage private. */
-export function catalogMap<K, V>(entries: Iterable<readonly [K, V]>): ReadonlyMap<K, V> {
-  const map = new Map(entries)
-  const view: ReadonlyMap<K, V> = Object.freeze({
-    size: map.size,
-    get: (key: K) => map.get(key),
-    has: (key: K) => map.has(key),
-    keys: () => map.keys(),
-    values: () => map.values(),
-    entries: () => map.entries(),
-    [Symbol.iterator]: () => map[Symbol.iterator](),
-    forEach: (callback: (value: V, key: K, map: ReadonlyMap<K, V>) => void, thisArg?: unknown) => {
-      map.forEach((value, key) => {
-        callback.call(thisArg, value, key, view)
-      })
-    },
-  })
-  return view
-}
-
-function number(value: unknown, path: string, positive = false): void {
-  if (
-    typeof value !== 'number' ||
-    !Number.isFinite(value) ||
-    value < 0 ||
-    (positive && (!Number.isSafeInteger(value) || value === 0))
-  ) {
-    catalogError(
-      path,
-      positive ? 'expected a positive safe integer' : 'expected a finite nonnegative number',
-    )
-  }
-}
-
-function strings(value: unknown, path: string): string[] {
-  if (!Array.isArray(value)) catalogError(path, 'expected an array')
-  for (const item of value) catalogString(item, path)
-  if (new Set(value).size !== value.length) catalogError(path, 'duplicate entry')
-  return value
-}
-
-function headers(value: unknown, path: string): void {
-  for (const [key, member] of Object.entries(catalogRecord(value, undefined, path))) {
-    if (typeof member !== 'string') catalogError(path, 'header values must be strings')
-    try {
-      new Headers({ [key]: member })
-    } catch {
-      catalogError(path, 'invalid HTTP header')
-    }
-  }
-}
-
-function cost(value: unknown, path: string, tier = false): void {
-  const fields = [...COST_FIELDS, ...(tier ? ['inputTokensAbove'] : ['tiers'])]
-  const data = catalogRecord(value, fields, path)
-  for (const key of COST_FIELDS) number(data[key], `${path}.${key}`)
-  if (tier) number(data.inputTokensAbove, `${path}.inputTokensAbove`)
-  else if ('tiers' in data) {
-    if (!Array.isArray(data.tiers)) catalogError(path, 'tiers must be an array')
-    for (const entry of data.tiers) cost(entry, `${path}.tiers`, true)
-  }
-}
-
-/** Only metadata the managed protocols can honor belongs in configuration. */
-function compat(value: unknown, api: string, path: string): void {
-  const flags =
-    api === COMPLETIONS_API
-      ? COMPLETIONS_FLAGS
-      : RESPONSES_APIS.includes(api)
-        ? RESPONSES_FLAGS
-        : api === ANTHROPIC_API
-          ? ANTHROPIC_FLAGS
-          : []
-  const enums =
-    api === COMPLETIONS_API
-      ? Object.keys(COMPAT_ENUMS)
-      : RESPONSES_APIS.includes(api)
-        ? ['sessionAffinityFormat']
-        : []
-  const data = catalogRecord(value, [...flags, ...enums], path)
-  for (const [key, member] of Object.entries(data)) {
-    if (flags.includes(key)) {
-      if (typeof member !== 'boolean') catalogError(path, `${key} must be boolean`)
-    } else if (!COMPAT_ENUMS[key]?.includes(member as string)) catalogError(path, `invalid ${key}`)
-  }
-}
-
-function metadata(value: unknown, api: string | undefined, path: string): void {
-  const data = catalogRecord(value, METADATA_FIELDS, path)
-  for (const [key, member] of Object.entries(data)) {
-    if (key === 'api') catalogString(member, `${path}.api`)
-    else if (key === 'reasoning') {
-      if (typeof member !== 'boolean') catalogError(path, 'reasoning must be boolean')
-    } else if (key === 'input') {
-      const modes = strings(member, `${path}.input`)
-      if (!modes.length || modes.some((mode) => !['text', 'image'].includes(mode)))
-        catalogError(path, 'invalid input modalities')
-    } else if (key === 'contextWindow' || key === 'maxTokens')
-      number(member, `${path}.${key}`, true)
-    else if (key === 'cost') cost(member, `${path}.cost`)
-    else if (key === 'headers') headers(member, `${path}.headers`)
-    else if (key === 'thinkingLevelMap') {
-      for (const level of Object.values(catalogRecord(member, THINKING_LEVELS, path))) {
-        if (level !== null) catalogString(level, path)
-      }
-    } else if (key === 'compat') compat(member, (data.api as string) ?? api ?? '', `${path}.compat`)
-  }
-}
 
 /** Provider auth contains functions, so structuredClone cannot detach its declaration. */
 function detachedAuth<T>(value: T): T {
@@ -302,7 +77,7 @@ function routeOptions<T extends StreamOptions>(
 
 /** `*` is the only wildcard; every other character matches itself. */
 function patterns(value: unknown, path: string): RegExp[] {
-  const list = strings(value, path)
+  const list = catalogStrings(value, path)
   if (list.length === 0) catalogError(path, 'expected at least one pattern')
   return list.map(
     (pattern) =>
@@ -356,12 +131,11 @@ function harnessApiKeyAuth(name: string): ApiKeyAuth {
   }
 }
 
-/** A standalone builder validates its complete declaration before constructing any adapter profile. */
-export function buildCatalogProfile(input: CatalogProvider): CompatPiAiProviderProfile {
-  const path = 'provider'
-  const raw = catalogRecord(input, ROUTE_FIELDS, path)
-  catalogString(raw.id, `${path}.id`)
-  catalogString(raw.name, `${path}.name`)
+/** Resolve either an installed pi-ai source or an explicit protocol for custom endpoints. */
+function resolveRouteSource(
+  raw: Record<string, unknown>,
+  path: string,
+): { source: Provider | undefined; declaredApi: string | undefined } {
   // No backend list gates a profile: `source` names an installed pi-ai provider and
   // anything else is the user's own endpoint, whose protocol they declare.
   if ('source' in raw) catalogString(raw.source, `${path}.source`)
@@ -383,23 +157,36 @@ export function buildCatalogProfile(input: CatalogProvider): CompatPiAiProviderP
       )
   } else if (declaredApi !== undefined)
     catalogError(`${path}.api`, 'api belongs to a route with no installed source')
-  const auth =
-    'auth' in raw
-      ? catalogRecord(raw.auth, ['apiKeyRef', 'credentialProvider'], `${path}.auth`)
-      : undefined
-  if (auth !== undefined) {
-    if (Object.keys(auth).length !== 1)
-      catalogError(`${path}.auth`, 'choose exactly one credential mode')
-    if ('apiKeyRef' in auth) {
-      if (source?.id === CODEX_SOURCE)
-        catalogError(`${path}.auth`, 'openai-codex requires credentialProvider OAuth')
-      catalogString(auth.apiKeyRef, `${path}.auth.apiKeyRef`)
-      credentialRef(auth.apiKeyRef)
-    } else if (source === undefined)
-      catalogError(`${path}.auth`, 'credentialProvider needs an installed source to own the grant')
-    else if (auth.credentialProvider !== source.id)
-      catalogError(`${path}.auth`, 'credentialProvider must equal source')
-  }
+  return { source, declaredApi }
+}
+
+/** Validate route authentication declarations against installed source capabilities. */
+function validateRouteAuth(
+  raw: Record<string, unknown>,
+  source: Provider | undefined,
+  path: string,
+): void {
+  if (!('auth' in raw)) return
+  const auth = catalogRecord(raw.auth, ['apiKeyRef', 'credentialProvider'], `${path}.auth`)
+  if (Object.keys(auth).length !== 1)
+    catalogError(`${path}.auth`, 'choose exactly one credential mode')
+  if ('apiKeyRef' in auth) {
+    if (source?.id === CODEX_SOURCE)
+      catalogError(`${path}.auth`, 'openai-codex requires credentialProvider OAuth')
+    catalogString(auth.apiKeyRef, `${path}.auth.apiKeyRef`)
+    credentialRef(auth.apiKeyRef)
+  } else if (source === undefined)
+    catalogError(`${path}.auth`, 'credentialProvider needs an installed source to own the grant')
+  else if (auth.credentialProvider !== source.id)
+    catalogError(`${path}.auth`, 'credentialProvider must equal source')
+}
+
+/** Validate route URLs, headers, transport pins, and fallback session identifiers. */
+function validateRouteTransport(
+  raw: Record<string, unknown>,
+  source: Provider | undefined,
+  path: string,
+): void {
   if ('baseURL' in raw) {
     catalogString(raw.baseURL, `${path}.baseURL`)
     let url: URL
@@ -411,7 +198,7 @@ export function buildCatalogProfile(input: CatalogProvider): CompatPiAiProviderP
     if (!HTTP_PROTOCOLS.includes(url.protocol) || url.username || url.password || url.hash)
       catalogError(path, 'invalid baseURL')
   }
-  if ('headers' in raw) headers(raw.headers, `${path}.headers`)
+  if ('headers' in raw) validateHeaders(raw.headers, `${path}.headers`)
   if (
     'transport' in raw &&
     (!TRANSPORTS.includes(raw.transport as string) || source?.id !== CODEX_SOURCE)
@@ -425,6 +212,128 @@ export function buildCatalogProfile(input: CatalogProvider): CompatPiAiProviderP
   }
   if (source === undefined && !('baseURL' in raw))
     catalogError(`${path}.baseURL`, 'a route with no installed source must declare its endpoint')
+}
+
+/** Validate an optional explicit per-request output token cap against model capacity. */
+function validateDefaultMaxTokens(
+  spec: Record<string, unknown>,
+  overrides: Partial<Model<Api>> | undefined,
+  template: Model<Api> | undefined,
+  location: string,
+  configuredMaxTokens: Map<string, number>,
+): void {
+  if (!('defaultMaxTokens' in spec)) return
+  catalogNumber(spec.defaultMaxTokens, `${location}.defaultMaxTokens`, true)
+  const limit = spec.defaultMaxTokens as number
+  const maxTokens = overrides?.maxTokens ?? template?.maxTokens
+  if (maxTokens === undefined)
+    catalogError(location, 'unknown model requires complete metadata: missing maxTokens')
+  if (limit > maxTokens) catalogError(`${location}.defaultMaxTokens`, 'exceeds model maxTokens')
+  configuredMaxTokens.set(spec.id as string, limit)
+}
+
+/** Validate required fields, token defaults, and protocol compatibility for one model entry. */
+function resolveModelProtocolAndLimits(
+  spec: Record<string, unknown>,
+  overrides: Partial<Model<Api>> | undefined,
+  template: Model<Api> | undefined,
+  installed: readonly Model<Api>[] | undefined,
+  declaredApi: string | undefined,
+  location: string,
+  configuredMaxTokens: Map<string, number>,
+): Api {
+  if (!template) {
+    for (const key of REQUIRED_METADATA) {
+      // A route with no installed source states the protocol once, for every model it serves.
+      if (key === 'api' && declaredApi !== undefined) continue
+      if (!overrides || !(key in overrides))
+        catalogError(location, `unknown model requires complete metadata: missing ${key}`)
+    }
+  }
+  validateDefaultMaxTokens(spec, overrides, template, location, configuredMaxTokens)
+  const api = (overrides?.api ?? template?.api ?? declaredApi) as Api
+  // Inherited compatibility and thinking metadata belong to the template's protocol.
+  if (template && api !== template.api)
+    catalogError(`${location}.metadata.api`, 'cannot change a template-backed protocol')
+  if (declaredApi !== undefined && api !== declaredApi)
+    catalogError(
+      `${location}.metadata.api`,
+      'a route with no installed source speaks its declared protocol',
+    )
+  if (installed !== undefined && !installed.some((model) => model.api === api))
+    catalogError(location, `source does not describe API ${api}`)
+  return api
+}
+
+/** Validate and materialize one explicit model declaration within a route. */
+function resolveDeclaredModel(
+  entry: unknown,
+  index: number,
+  input: CatalogProvider,
+  installed: readonly Model<Api>[] | undefined,
+  declaredApi: string | undefined,
+  sourceBaseUrl: string | undefined,
+  names: Set<string>,
+  configuredMaxTokens: Map<string, number>,
+): Model<Api> {
+  const declaration = `provider "${input.id}".models[${index}]`
+  const spec = catalogRecord(entry, MODEL_FIELDS, declaration)
+  catalogString(spec.id, `${declaration}.id`)
+  catalogString(spec.name, `${declaration}.name`)
+  // One refused declaration must be repairable from the message alone: an
+  // index into a catalog that runs to dozens of entries names neither the
+  // route nor the model, which is how a stale id a newer line's vendor
+  // dropped reached a reader as provider.models[5].
+  const location = `${declaration} "${spec.id}"`
+  const aliases = 'aliases' in spec ? catalogStrings(spec.aliases, `${location}.aliases`) : []
+  for (const name of [spec.id, ...aliases]) {
+    if (names.has(name)) catalogError(location, `duplicate model id or alias ${name}`)
+    names.add(name)
+  }
+  if ('template' in spec) catalogString(spec.template, `${location}.template`)
+  const template = installed?.find((model) => model.id === (spec.template ?? spec.id))
+  if ('template' in spec && !template) catalogError(location, `unknown template ${spec.template}`)
+  if ('metadata' in spec)
+    validateMetadata(
+      spec.metadata,
+      template?.api ?? declaredApi,
+      THINKING_LEVELS,
+      `${location}.metadata`,
+    )
+  const overrides = spec.metadata as Partial<Model<Api>> | undefined
+  const api = resolveModelProtocolAndLimits(
+    spec,
+    overrides,
+    template,
+    installed,
+    declaredApi,
+    location,
+    configuredMaxTokens,
+  )
+  const baseUrl = input.baseURL ?? template?.baseUrl ?? sourceBaseUrl
+  if (baseUrl === undefined) catalogError(location, 'unknown model requires provider baseURL')
+  return freezeCatalogValue(
+    structuredClone({
+      ...template,
+      ...overrides,
+      id: spec.id,
+      name: spec.name,
+      api,
+      provider: input.id,
+      baseUrl,
+    }) as Model<Api>,
+  )
+}
+
+/** A standalone builder validates its complete declaration before constructing any adapter profile. */
+export function buildCatalogProfile(input: CatalogProvider): CompatPiAiProviderProfile {
+  const path = 'provider'
+  const raw = catalogRecord(input, ROUTE_FIELDS, path)
+  catalogString(raw.id, `${path}.id`)
+  catalogString(raw.name, `${path}.name`)
+  const { source, declaredApi } = resolveRouteSource(raw, path)
+  validateRouteAuth(raw, source, path)
+  validateRouteTransport(raw, source, path)
   if ('models' in raw === 'filter' in raw)
     catalogError(path, 'declare exactly one of models or filter')
   const declarations = 'filter' in raw ? undefined : raw.models
@@ -442,73 +351,18 @@ export function buildCatalogProfile(input: CatalogProvider): CompatPiAiProviderP
           input,
           `${path}.filter`,
         )
-      : declarations.map((entry, index): Model<Api> => {
-          const declaration = `${path} "${raw.id}".models[${index}]`
-          const spec = catalogRecord(entry, MODEL_FIELDS, declaration)
-          catalogString(spec.id, `${declaration}.id`)
-          catalogString(spec.name, `${declaration}.name`)
-          // One refused declaration must be repairable from the message alone: an
-          // index into a catalog that runs to dozens of entries names neither the
-          // route nor the model, which is how a stale id a newer line's vendor
-          // dropped reached a reader as provider.models[5].
-          const location = `${declaration} "${spec.id}"`
-          const aliases = 'aliases' in spec ? strings(spec.aliases, `${location}.aliases`) : []
-          for (const name of [spec.id, ...aliases]) {
-            if (names.has(name)) catalogError(location, `duplicate model id or alias ${name}`)
-            names.add(name)
-          }
-          if ('template' in spec) catalogString(spec.template, `${location}.template`)
-          const template = installed?.find((model) => model.id === (spec.template ?? spec.id))
-          if ('template' in spec && !template)
-            catalogError(location, `unknown template ${spec.template}`)
-          if ('metadata' in spec)
-            metadata(spec.metadata, template?.api ?? declaredApi, `${location}.metadata`)
-          const overrides = spec.metadata as Partial<Model<Api>> | undefined
-          if (!template) {
-            for (const key of REQUIRED_METADATA) {
-              // A route with no installed source states the protocol once, for every model it serves.
-              if (key === 'api' && declaredApi !== undefined) continue
-              if (!overrides || !(key in overrides))
-                catalogError(location, `unknown model requires complete metadata: missing ${key}`)
-            }
-          }
-          if ('defaultMaxTokens' in spec) {
-            number(spec.defaultMaxTokens, `${location}.defaultMaxTokens`, true)
-            const limit = spec.defaultMaxTokens as number
-            const maxTokens = overrides?.maxTokens ?? template?.maxTokens
-            if (maxTokens === undefined)
-              catalogError(location, 'unknown model requires complete metadata: missing maxTokens')
-            if (limit > maxTokens) {
-              catalogError(`${location}.defaultMaxTokens`, 'exceeds model maxTokens')
-            }
-            configuredMaxTokens.set(spec.id, limit)
-          }
-          const api = overrides?.api ?? template?.api ?? declaredApi
-          // Inherited compatibility and thinking metadata belong to the template's protocol.
-          if (template && api !== template.api)
-            catalogError(`${location}.metadata.api`, 'cannot change a template-backed protocol')
-          if (declaredApi !== undefined && api !== declaredApi)
-            catalogError(
-              `${location}.metadata.api`,
-              'a route with no installed source speaks its declared protocol',
-            )
-          if (installed !== undefined && !installed.some((model) => model.api === api))
-            catalogError(location, `source does not describe API ${api}`)
-          const baseUrl = input.baseURL ?? template?.baseUrl ?? source?.baseUrl
-          if (baseUrl === undefined)
-            catalogError(location, 'unknown model requires provider baseURL')
-          return freezeCatalogValue(
-            structuredClone({
-              ...template,
-              ...overrides,
-              id: spec.id,
-              name: spec.name,
-              api,
-              provider: input.id,
-              baseUrl,
-            }) as Model<Api>,
-          )
-        })
+      : declarations.map((entry, index) =>
+          resolveDeclaredModel(
+            entry,
+            index,
+            input,
+            installed,
+            declaredApi,
+            source?.baseUrl,
+            names,
+            configuredMaxTokens,
+          ),
+        )
   const config = freezeCatalogValue(structuredClone(input))
   // A route with no installed source borrows no vendor behavior: pi-ai's own
   // implementation for the declared protocol streams it, under this route's facts.

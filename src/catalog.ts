@@ -12,14 +12,14 @@ import type {
   Transport,
 } from '@earendil-works/pi-ai'
 import { getSupportedThinkingLevels } from '@earendil-works/pi-ai'
+import { buildCatalogProfile } from './catalog-routes.ts'
 import {
-  buildCatalogProfile,
   catalogError,
   catalogMap,
   catalogRecord,
   catalogString,
   freezeCatalogValue,
-} from './catalog-routes.ts'
+} from './catalog-validation.ts'
 
 const CONFIG_VERSION = 1
 const CONFIG_FIELDS = ['version', 'providers', 'default']
