@@ -60,109 +60,144 @@ async function syncDirectory(directory: string): Promise<void> {
   }
 }
 
+/** Resolve the per-(provider, model) record path after validating identity boundaries. */
+function resolveRecordPath(directory: string | undefined, provider: string, model: string): string {
+  if (!validIdentifier(provider) || !validIdentifier(model)) throw new Error(INVALID_INPUT)
+  if (directory === undefined) throw new Error(MISSING_HOME)
+  const digest = createHash('sha256')
+    .update(JSON.stringify([provider, model]))
+    .digest('hex')
+  return join(directory, `${digest}.json`)
+}
+
+/** Read up to the record byte bound from an already opened descriptor. */
+function readBoundedBytes(descriptor: number): Buffer {
+  const bytes = Buffer.alloc(MAX_RECORD_BYTES + 1)
+  let length = 0
+  let count: number
+  do {
+    count = readSync(descriptor, bytes, length, bytes.length - length, null)
+    length += count
+  } while (count > 0 && length < bytes.length)
+  if (length > MAX_RECORD_BYTES) throw new Error(READ_FAILURE)
+  return bytes.subarray(0, length)
+}
+
+/** Validate the parsed record envelope and return its tier value. */
+function parseRecordPayload(
+  raw: string,
+  provider: string,
+  model: string,
+  validTier: (value: string) => boolean,
+): string | null {
+  const record: unknown = JSON.parse(raw)
+  if (record === null || typeof record !== 'object' || Array.isArray(record))
+    throw new Error(READ_FAILURE)
+  const data = record as Record<string, unknown>
+  if (
+    Object.keys(data).length !== RECORD_KEYS.length ||
+    !RECORD_KEYS.every((key) => Object.hasOwn(data, key)) ||
+    data.version !== RECORD_VERSION ||
+    data.provider !== provider ||
+    data.model !== model
+  )
+    throw new Error(READ_FAILURE)
+  if (data.tier !== null && (typeof data.tier !== 'string' || !validTier(data.tier)))
+    throw new Error(READ_FAILURE)
+  return data.tier as string | null
+}
+
+/** Read one private per-pair record synchronously, failing closed on corruption or unsafe modes. */
+function readTierRecord(
+  directory: string | undefined,
+  provider: string,
+  model: string,
+  validTier: (value: string) => boolean,
+): string | null | undefined {
+  if (directory === undefined) return undefined
+  let descriptor: number | undefined
+  try {
+    const path = resolveRecordPath(directory, provider, model)
+    privateDirectory(directory)
+    // Nonblocking/no-follow also reject FIFOs and symlinks without hanging a menu or request.
+    descriptor = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    const info = fstatSync(descriptor)
+    if (!info.isFile() || info.size > MAX_RECORD_BYTES || (info.mode & PUBLIC_PERMISSIONS) !== 0)
+      throw new Error(READ_FAILURE)
+    return parseRecordPayload(
+      readBoundedBytes(descriptor).toString('utf8'),
+      provider,
+      model,
+      validTier,
+    )
+  } catch (error) {
+    if (missing(error)) return undefined
+    throw new Error(READ_FAILURE)
+  } finally {
+    if (descriptor !== undefined) closeSync(descriptor)
+  }
+}
+
+/** Atomically write and crash-sync one per-pair tier record under the private store directory. */
+async function writeTierRecord(
+  directory: string | undefined,
+  home: string | undefined,
+  provider: string,
+  model: string,
+  tier: string | null,
+  validTier: (value: string) => boolean,
+): Promise<void> {
+  const path = resolveRecordPath(directory, provider, model)
+  if (directory === undefined || home === undefined) throw new Error(MISSING_HOME)
+  if (tier !== null && (typeof tier !== 'string' || !validTier(tier)))
+    throw new Error(INVALID_INPUT)
+  // Windows cannot guarantee these POSIX privacy and directory-sync contracts; leave fallback state untouched.
+  if (process.platform === WINDOWS_PLATFORM) throw new Error(WINDOWS_UNSUPPORTED)
+  try {
+    await mkdir(directory, { mode: DIRECTORY_MODE })
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error
+  }
+  privateDirectory(directory)
+  // Every writer covers a directory another process may have just created but not yet synced.
+  await syncDirectory(home)
+  const temporary = join(directory, `.${randomUUID()}.tmp`)
+  let created = false
+  try {
+    const file = await open(temporary, 'wx', RECORD_MODE)
+    created = true
+    try {
+      await file.writeFile(JSON.stringify({ version: RECORD_VERSION, provider, model, tier }))
+      await file.sync()
+    } finally {
+      await file.close()
+    }
+    await rename(temporary, path)
+    created = false
+    try {
+      await syncDirectory(directory)
+    } catch (cause) {
+      // Rollback could overwrite a concurrent writer after this record became visible.
+      throw new Error(UNCERTAIN_WRITE, { cause })
+    }
+  } finally {
+    // Only uncommitted temporaries belong to this writer after a failed operation.
+    if (created)
+      await unlink(temporary).catch((error) => {
+        if (!missing(error)) throw error
+      })
+  }
+}
+
 /** The route owner supplies canonical tiers; storage owns only durability and record validation. */
 export function createTierStore(
   home: string | undefined,
   validTier: (value: string) => boolean,
 ): TierStore {
   const directory = typeof home === 'string' && isAbsolute(home) ? join(home, DIRECTORY) : undefined
-  const recordPath = (provider: string, model: string): string => {
-    if (!validIdentifier(provider) || !validIdentifier(model)) throw new Error(INVALID_INPUT)
-    if (directory === undefined) throw new Error(MISSING_HOME)
-    const digest = createHash('sha256')
-      .update(JSON.stringify([provider, model]))
-      .digest('hex')
-    return join(directory, `${digest}.json`)
-  }
   return {
-    read(provider, model) {
-      if (directory === undefined) return undefined
-      let descriptor: number | undefined
-      try {
-        const path = recordPath(provider, model)
-        privateDirectory(directory)
-        // Nonblocking/no-follow also reject FIFOs and symlinks without hanging a menu or request.
-        descriptor = openSync(
-          path,
-          constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-        )
-        const info = fstatSync(descriptor)
-        if (
-          !info.isFile() ||
-          info.size > MAX_RECORD_BYTES ||
-          (info.mode & PUBLIC_PERMISSIONS) !== 0
-        )
-          throw new Error(READ_FAILURE)
-        const bytes = Buffer.alloc(MAX_RECORD_BYTES + 1)
-        let length = 0
-        let count: number
-        do {
-          count = readSync(descriptor, bytes, length, bytes.length - length, null)
-          length += count
-        } while (count > 0 && length < bytes.length)
-        if (length > MAX_RECORD_BYTES) throw new Error(READ_FAILURE)
-        const record: unknown = JSON.parse(bytes.subarray(0, length).toString('utf8'))
-        if (record === null || typeof record !== 'object' || Array.isArray(record))
-          throw new Error(READ_FAILURE)
-        const data = record as Record<string, unknown>
-        if (
-          Object.keys(data).length !== RECORD_KEYS.length ||
-          !RECORD_KEYS.every((key) => Object.hasOwn(data, key)) ||
-          data.version !== RECORD_VERSION ||
-          data.provider !== provider ||
-          data.model !== model ||
-          (data.tier !== null && (typeof data.tier !== 'string' || !validTier(data.tier)))
-        )
-          throw new Error(READ_FAILURE)
-        return data.tier as string | null
-      } catch (error) {
-        if (missing(error)) return undefined
-        throw new Error(READ_FAILURE)
-      } finally {
-        if (descriptor !== undefined) closeSync(descriptor)
-      }
-    },
-    async write(provider, model, tier) {
-      const path = recordPath(provider, model)
-      if (directory === undefined || home === undefined) throw new Error(MISSING_HOME)
-      if (tier !== null && (typeof tier !== 'string' || !validTier(tier)))
-        throw new Error(INVALID_INPUT)
-      // Windows cannot guarantee these POSIX privacy and directory-sync contracts; leave fallback state untouched.
-      if (process.platform === WINDOWS_PLATFORM) throw new Error(WINDOWS_UNSUPPORTED)
-      try {
-        await mkdir(directory, { mode: DIRECTORY_MODE })
-      } catch (error) {
-        if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error
-      }
-      privateDirectory(directory)
-      // Every writer covers a directory another process may have just created but not yet synced.
-      await syncDirectory(home)
-      const temporary = join(directory, `.${randomUUID()}.tmp`)
-      let created = false
-      try {
-        const file = await open(temporary, 'wx', RECORD_MODE)
-        created = true
-        try {
-          await file.writeFile(JSON.stringify({ version: RECORD_VERSION, provider, model, tier }))
-          await file.sync()
-        } finally {
-          await file.close()
-        }
-        await rename(temporary, path)
-        created = false
-        try {
-          await syncDirectory(directory)
-        } catch (cause) {
-          // Rollback could overwrite a concurrent writer after this record became visible.
-          throw new Error(UNCERTAIN_WRITE, { cause })
-        }
-      } finally {
-        // Only uncommitted temporaries belong to this writer after a failed operation.
-        if (created)
-          await unlink(temporary).catch((error) => {
-            if (!missing(error)) throw error
-          })
-      }
-    },
+    read: (provider, model) => readTierRecord(directory, provider, model, validTier),
+    write: (provider, model, tier) =>
+      writeTierRecord(directory, home, provider, model, tier, validTier),
   }
 }
