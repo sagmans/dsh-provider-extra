@@ -8,11 +8,26 @@ carry a breaking change, and a patch carries only fixes.
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-22
+
+### Compatibility
+
+- Verified against DeepSeek Harness `0.3.0-rc.4`, the release the registry
+  serves as `latest`, while keeping earlier verified lines including
+  `0.2.2-rc.5` and `0.3.0-rc.2`. Moved harness `devDependencies` to `0.3.0-rc.4`
+  with `cordis` `4.2.1` and `schemastery` `3.20.1`, and recorded `pi-ai` `1.9.0`
+  for `0.3.0-rc.4` in `tools/harness-matrix.mjs`.
+
 ### Security
 
 - The tag release workflow and `mise.toml` move to Node `24.24.0` for the
   December 2026 LTS security release; the runtime note in `README.md` updates to
   match.
+- Development installs temporarily exempt the exact versions of DeepSeek Harness
+  `0.3.0-rc.4` and its locked dependencies (379 packages) from the seven-day
+  release-age window, with the owner's approval. Remove the waiver on or after
+  `2026-12-24 12:21 UTC`, when the youngest entry
+  (`@deepseek-ai/dsh-client-ui-tool@0.3.0-rc.4`) clears the window.
 
 ## [0.10.0] - 2026-12-16
 
@@ -400,7 +415,8 @@ Not published: the release workflow could not start. Its changes ship in
   a hand-written literal replays as model-visible content on whichever line it
   does not match.
 
-[Unreleased]: https://github.com/sagmans/dsh-provider-extra/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/sagmans/dsh-provider-extra/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/sagmans/dsh-provider-extra/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/sagmans/dsh-provider-extra/compare/v0.9.2...v0.10.0
 [0.9.2]: https://github.com/sagmans/dsh-provider-extra/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/sagmans/dsh-provider-extra/compare/v0.9.0...v0.9.1
