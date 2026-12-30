@@ -16,7 +16,7 @@ overrides:
   zod@>=4.0.0 <4.6.6: ^4.6.7
   undici@>=8.0.0 <8.12.2: ^8.12.2
   cross-spawn@>=7.0.0 <7.1.2: ^7.1.2
-  tar@>=7.0.0 <8.0.2: ^8.0.2
+  tar@>=7.0.0 <8.2.3: ^8.2.3
 
 importers:
 
@@ -4983,8 +4983,8 @@ packages:
     resolution: {integrity: sha512-aulFJcD6YK8V1G7iRB5tigAP4TsHBZZrOV8pjV++zdUwmeV8uzbY7yn6h9MswN62adStNZFuCIx4haBnRuMDaw==}
     engines: {node: '>=18'}
 
-  tar@8.1.5:
-    resolution: {integrity: sha512-59kJNNa8gqGzB/R+qFijxZx6HY0ItDoEutkEG9BY00b4vbJ9F3QdP4jLg9LkP6sG0fPSBL9wVSCrEhFRHEbjaA==}
+  tar@8.2.3:
+    resolution: {integrity: sha512-we+Kl9CewW7UKfWyucbG0RaTM19pAroyV7nb1+/nW39rv04rj3Re08IAdsSACxGDbQLWbwTDuToWT0nWVJHBeQ==}
     engines: {node: '>=22'}
 
   tiny-inflate@1.0.3:
@@ -9344,7 +9344,7 @@ snapshots:
       '@deepseek-ai/dsh-skill': 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-error@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1))(@deepseek-ai/dsh-llm@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-error@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)))(@deepseek-ai/dsh-scope@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1))
       '@deepseek-ai/dsh-timeout': 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
       '@deepseek-ai/schemastery': 3.20.1
-      tar: 8.1.5
+      tar: 8.2.3
       yaml: 2.9.1
 
   '@deepseek-ai/dsh-user-approval@0.3.0-rc.4(c5dca5e672bc0893e96531d66c2f652e)':
@@ -11341,7 +11341,7 @@ snapshots:
 
   strip-final-newline@4.0.0: {}
 
-  tar@8.1.5: {}
+  tar@8.2.3: {}
 
   tiny-inflate@1.0.3: {}
 

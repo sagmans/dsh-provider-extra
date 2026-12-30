@@ -10,6 +10,8 @@ minimumReleaseAge: 10080
 # locked dependencies. Remove on or after 2026-12-24 12:21 UTC, when the youngest
 # entry (@deepseek-ai/dsh-client-ui-tool@0.3.0-rc.4, published 2026-12-17T12:20:10.905Z) clears the seven-day window.
 minimumReleaseAgeExclude:
+  # Urgent security release exception (published 2026-12-28T00:16:24.573Z; clears 7-day window 2027-01-04 00:17 UTC; fixes GHSA-7c32-79xj-j3jp, GHSA-4fq2-59rh-c7cw, GHSA-q375-c72j-q2hj, GHSA-h4px-73qx-fmc4).
+  - 'tar@8.2.3'
   - '@deepseek-ai/dsh-acp-app@0.3.0-rc.4'
   - '@deepseek-ai/dsh-acp@0.3.0-rc.4'
   - '@deepseek-ai/dsh-action-cards@0.3.0-rc.4'
@@ -418,7 +420,8 @@ allowBuilds:
 #   (CVE-2026-137198), GHSA-w3gc-668g-rf8f (CVE-2026-137197)  cross-spawn
 #                        (7.1.2 also carries the Windows batch-path fix)
 #   GHSA-46jr-4wx8-v453, GHSA-jm63-cq47-j5jp, GHSA-rvq5-wwqv-78pq  @modelcontextprotocol/server
-#   GHSA-7c32-79xj-j3jp (and tar <8.0.2 archive advisories)  tar
+#   GHSA-7c32-79xj-j3jp, GHSA-4fq2-59rh-c7cw (CVE-2026-162009), GHSA-q375-c72j-q2hj,
+#   GHSA-h4px-73qx-fmc4  tar (keeps dev-only dsh-upstream-skills on 8.x per HEAD; 7.5.24 has 33 open OSV advisories)
 overrides:
   '@modelcontextprotocol/client@<2.3.0': ^2.3.1
   '@modelcontextprotocol/server@<2.3.0': ^2.3.1
@@ -431,4 +434,4 @@ overrides:
   'zod@>=4.0.0 <4.6.6': ^4.6.7
   'undici@>=8.0.0 <8.12.2': ^8.12.2
   'cross-spawn@>=7.0.0 <7.1.2': ^7.1.2
-  'tar@>=7.0.0 <8.0.2': ^8.0.2
+  'tar@>=7.0.0 <8.2.3': ^8.2.3
